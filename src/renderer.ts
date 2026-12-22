@@ -496,114 +496,180 @@ export class Renderer {
   }
 
   /** Deterministic per-environment ground decorations, culled to the visible world rect. */
+  /** Deterministic per-environment ground texture: broad tone patches plus dense details. */
   private drawGroundTexture(ctx: CanvasRenderingContext2D, environment: Environment, surface: EnvironmentSurface): void {
+    // Pass 1: soft tone patches break the flat background.
+    this.forEachVisibleCell(210, 21, (x, y, h, k) => {
+      if (h < 0.45) return;
+      const radius = 34 + k * 74;
+      const patch = ctx.createRadialGradient(x, y, 0, x, y, radius);
+      patch.addColorStop(0, withAlpha(surface.wall, 0.05 + h * 0.06));
+      patch.addColorStop(1, withAlpha(surface.wall, 0));
+      ctx.fillStyle = patch;
+      ctx.beginPath();
+      ctx.arc(x, y, radius, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    // Pass 2: environment-specific detail marks.
+    this.forEachVisibleCell(58, 1, (x, y, h, k) => {
+      switch (environment.id) {
+        case 'deserto': {
+          if (h > 0.25) {
+            ctx.fillStyle = withAlpha(surface.wallEdge, 0.16 + k * 0.1);
+            ctx.beginPath();
+            ctx.arc(x, y, 0.8 + h * 1.9, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          if (h > 0.68) {
+            ctx.strokeStyle = withAlpha(surface.grid, 0.55);
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.arc(x + 8, y + 4, 10 + k * 14, Math.PI * 1.08, Math.PI * 1.72);
+            ctx.stroke();
+          }
+          if (k > 0.9) {
+            ctx.strokeStyle = withAlpha(surface.wallEdge, 0.25);
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(x - 5, y);
+            ctx.lineTo(x - 1, y + 4);
+            ctx.lineTo(x + 3, y + 2);
+            ctx.stroke();
+          }
+          break;
+        }
+        case 'montagna': {
+          ctx.strokeStyle = withAlpha(surface.wallEdge, 0.22 + h * 0.12);
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.lineTo(x + 5 + k * 9, y + 3);
+          ctx.lineTo(x + 9 + h * 7, y + 8);
+          ctx.stroke();
+          if (k > 0.72) {
+            ctx.fillStyle = withAlpha('#ffffff', 0.3);
+            ctx.beginPath();
+            ctx.arc(x + 7, y + 11, 1.6 + h * 2.4, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          if (h > 0.86) {
+            ctx.fillStyle = withAlpha(surface.wallEdge, 0.3);
+            ctx.beginPath();
+            ctx.ellipse(x + 12, y + 14, 3.2, 2.2, k * Math.PI, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          break;
+        }
+        case 'mare': {
+          ctx.strokeStyle = withAlpha(surface.grid, 0.45 + h * 0.25);
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.moveTo(x - 9, y);
+          ctx.quadraticCurveTo(x - 4.5, y - 3.5, x, y);
+          ctx.quadraticCurveTo(x + 4.5, y + 3.5, x + 9, y);
+          ctx.stroke();
+          if (h > 0.62) {
+            ctx.beginPath();
+            ctx.moveTo(x - 5, y + 9);
+            ctx.quadraticCurveTo(x, y + 6.5, x + 5, y + 9);
+            ctx.stroke();
+          }
+          if (k > 0.85) {
+            ctx.fillStyle = withAlpha(surface.wallEdge, 0.3);
+            ctx.beginPath();
+            ctx.arc(x + 3, y - 7, 1.5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          break;
+        }
+        case 'bosco': {
+          ctx.strokeStyle = withAlpha(surface.wallEdge, 0.3 + h * 0.15);
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(x, y + 5);
+          ctx.lineTo(x - 2, y - 3);
+          ctx.moveTo(x, y + 5);
+          ctx.lineTo(x + 1, y - 4);
+          ctx.moveTo(x, y + 5);
+          ctx.lineTo(x + 3, y - 2);
+          ctx.stroke();
+          if (k > 0.62) {
+            ctx.fillStyle = withAlpha(surface.wall, 0.3 + h * 0.15);
+            ctx.beginPath();
+            ctx.arc(x + 12, y + 7, 3 + h * 6, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          if (h > 0.9) {
+            ctx.fillStyle = withAlpha(surface.accent, 0.55);
+            ctx.beginPath();
+            ctx.arc(x - 4, y + 2, 1.3, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          break;
+        }
+        case 'citta': {
+          ctx.strokeStyle = withAlpha(surface.grid, 0.4);
+          ctx.lineWidth = 1;
+          ctx.strokeRect(x, y, 12 + h * 8, 9 + k * 7);
+          if (h > 0.72) {
+            ctx.fillStyle = withAlpha(surface.wallEdge, 0.22);
+            ctx.beginPath();
+            ctx.arc(x + 18, y + 15, 2.4, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          if (k > 0.88) {
+            ctx.strokeStyle = withAlpha(surface.wallEdge, 0.3);
+            ctx.setLineDash([4, 4]);
+            ctx.beginPath();
+            ctx.moveTo(x - 10, y + 12);
+            ctx.lineTo(x + 14, y + 12);
+            ctx.stroke();
+            ctx.setLineDash([]);
+          }
+          break;
+        }
+        case 'sci-fi': {
+          const len = 8 + h * 18;
+          const bendY = y + (k > 0.5 ? 8 : -8);
+          ctx.strokeStyle = withAlpha(surface.accent, 0.2 + k * 0.15);
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.lineTo(x + len, y);
+          ctx.lineTo(x + len, bendY);
+          ctx.stroke();
+          if (k > 0.55) {
+            ctx.fillStyle = withAlpha(surface.accent, 0.4 + h * 0.3);
+            ctx.beginPath();
+            ctx.arc(x + len, bendY, 1.5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          if (h > 0.92) {
+            ctx.strokeStyle = withAlpha(surface.accent, 0.18);
+            ctx.beginPath();
+            ctx.arc(x + 6, y + 6, 5, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+          break;
+        }
+        default:
+          break;
+      }
+    });
+  }
+
+  /** Iterates deterministic cells over the visible world rect. */
+  private forEachVisibleCell(step: number, seed: number, callback: (x: number, y: number, h: number, k: number) => void): void {
     const halfW = VIEW_W / 2;
     const halfH = VIEW_H / 2;
-    const left = Math.max(0, this.camX - halfW - 40);
-    const right = Math.min(WORLD_W, this.camX + halfW + 40);
-    const top = Math.max(0, this.camY - halfH - 40);
-    const bottom = Math.min(WORLD_H, this.camY + halfH + 40);
-    const step = 68;
+    const left = Math.max(0, this.camX - halfW - 60);
+    const right = Math.min(WORLD_W, this.camX + halfW + 60);
+    const top = Math.max(0, this.camY - halfH - 60);
+    const bottom = Math.min(WORLD_H, this.camY + halfH + 60);
     for (let gx = Math.floor(left / step) * step; gx <= right; gx += step) {
       for (let gy = Math.floor(top / step) * step; gy <= bottom; gy += step) {
-        const h = hash2(gx, gy, 1);
-        const k = hash2(gx, gy, 2);
-        const x = gx + h * step;
-        const y = gy + k * step;
-        switch (environment.id) {
-          case 'deserto':
-            ctx.fillStyle = withAlpha(surface.wallEdge, 0.16);
-            ctx.beginPath();
-            ctx.arc(x, y, 1 + h * 1.8, 0, Math.PI * 2);
-            ctx.fill();
-            if (h > 0.72) {
-              ctx.strokeStyle = withAlpha(surface.grid, 0.7);
-              ctx.lineWidth = 1.5;
-              ctx.beginPath();
-              ctx.arc(x + 10, y + 6, 12 + k * 10, Math.PI * 1.05, Math.PI * 1.75);
-              ctx.stroke();
-            }
-            break;
-          case 'montagna':
-            ctx.strokeStyle = withAlpha(surface.wallEdge, 0.3);
-            ctx.lineWidth = 1.2;
-            ctx.beginPath();
-            ctx.moveTo(x, y);
-            ctx.lineTo(x + 6 + k * 8, y + 4);
-            ctx.lineTo(x + 10 + h * 6, y + 9);
-            ctx.stroke();
-            if (k > 0.78) {
-              ctx.fillStyle = withAlpha('#ffffff', 0.35);
-              ctx.beginPath();
-              ctx.arc(x + 8, y + 12, 2 + h * 2, 0, Math.PI * 2);
-              ctx.fill();
-            }
-            break;
-          case 'mare':
-            ctx.strokeStyle = withAlpha(surface.grid, 0.6);
-            ctx.lineWidth = 1.4;
-            ctx.beginPath();
-            ctx.moveTo(x - 9, y);
-            ctx.quadraticCurveTo(x - 4.5, y - 3.5, x, y);
-            ctx.quadraticCurveTo(x + 4.5, y + 3.5, x + 9, y);
-            ctx.stroke();
-            if (h > 0.8) {
-              ctx.fillStyle = withAlpha(surface.wallEdge, 0.25);
-              ctx.beginPath();
-              ctx.arc(x + 2, y - 6, 1.4, 0, Math.PI * 2);
-              ctx.fill();
-            }
-            break;
-          case 'bosco':
-            ctx.strokeStyle = withAlpha(surface.wallEdge, 0.35);
-            ctx.lineWidth = 1.2;
-            ctx.beginPath();
-            ctx.moveTo(x, y + 5);
-            ctx.lineTo(x - 2, y - 3);
-            ctx.moveTo(x, y + 5);
-            ctx.lineTo(x + 1, y - 4);
-            ctx.moveTo(x, y + 5);
-            ctx.lineTo(x + 3, y - 2);
-            ctx.stroke();
-            if (k > 0.7) {
-              ctx.fillStyle = withAlpha(surface.wall, 0.35);
-              ctx.beginPath();
-              ctx.arc(x + 14, y + 8, 4 + h * 5, 0, Math.PI * 2);
-              ctx.fill();
-            }
-            break;
-          case 'citta':
-            ctx.strokeStyle = withAlpha(surface.grid, 0.45);
-            ctx.lineWidth = 1;
-            ctx.strokeRect(x, y, 14 + h * 6, 10 + k * 6);
-            if (h > 0.75) {
-              ctx.fillStyle = withAlpha(surface.wallEdge, 0.2);
-              ctx.beginPath();
-              ctx.arc(x + 20, y + 16, 2.4, 0, Math.PI * 2);
-              ctx.fill();
-            }
-            break;
-          case 'sci-fi': {
-            const len = 10 + h * 16;
-            const bendY = y + (k > 0.5 ? 8 : -8);
-            ctx.strokeStyle = withAlpha(surface.accent, 0.28);
-            ctx.lineWidth = 1.2;
-            ctx.beginPath();
-            ctx.moveTo(x, y);
-            ctx.lineTo(x + len, y);
-            ctx.lineTo(x + len, bendY);
-            ctx.stroke();
-            if (k > 0.6) {
-              ctx.fillStyle = withAlpha(surface.accent, 0.45);
-              ctx.beginPath();
-              ctx.arc(x + len, bendY, 1.6, 0, Math.PI * 2);
-              ctx.fill();
-            }
-            break;
-          }
-          default:
-            break;
-        }
+        callback(gx, gy, hash2(gx, gy, seed), hash2(gx, gy, seed + 1));
       }
     }
   }
@@ -659,6 +725,24 @@ export class Renderer {
     ctx.beginPath();
     ctx.roundRect(x + 3, y - 3, w - 6, Math.min(10, h * 0.24), 6);
     ctx.fill();
+    // Staggered brick courses with a few missing bricks.
+    ctx.strokeStyle = withAlpha(surface.wallEdge, 0.25);
+    ctx.lineWidth = 1;
+    let course = 0;
+    for (let by = y + 10; by < y + h - 2; by += 9) {
+      ctx.beginPath();
+      ctx.moveTo(x + 2, by);
+      ctx.lineTo(x + w - 2, by);
+      ctx.stroke();
+      for (let bx = x + 4 + (course % 2) * 7; bx < x + w - 6; bx += 14) {
+        if (hash2(bx, by, seed) > 0.82) continue;
+        ctx.beginPath();
+        ctx.moveTo(bx, by - 9);
+        ctx.lineTo(bx, by);
+        ctx.stroke();
+      }
+      course += 1;
+    }
     // Cracks.
     ctx.strokeStyle = withAlpha(surface.wallEdge, 0.45);
     ctx.lineWidth = 1.2;
@@ -703,6 +787,14 @@ export class Renderer {
     ctx.save();
     outline();
     ctx.clip();
+    // Lit facet on one side gives the boulder volume.
+    ctx.fillStyle = withAlpha(surface.wallEdge, 0.2);
+    ctx.beginPath();
+    ctx.moveTo(cx - w / 2, cy + h / 2);
+    ctx.lineTo(cx + w * 0.12, cy - h / 2);
+    ctx.lineTo(cx + w / 2, cy + h / 2);
+    ctx.closePath();
+    ctx.fill();
     // Snow on the upper edge.
     ctx.fillStyle = withAlpha('#ffffff', 0.45);
     ctx.beginPath();
@@ -736,6 +828,16 @@ export class Renderer {
     ctx.beginPath();
     ctx.roundRect(cx - r * 0.14, cy, r * 0.28, h / 2, r * 0.1);
     ctx.fill();
+    // Bark lines.
+    ctx.strokeStyle = withAlpha(palette.light, 0.2);
+    ctx.lineWidth = 1;
+    for (let i = 0; i < 3; i += 1) {
+      const bx = cx - r * 0.1 + i * r * 0.09;
+      ctx.beginPath();
+      ctx.moveTo(bx, cy + 2);
+      ctx.lineTo(bx + 1, cy + h / 2 - 4);
+      ctx.stroke();
+    }
     // Canopy.
     for (let i = 0; i < 3; i += 1) {
       const ox = (i - 1) * r * 0.42;
@@ -749,6 +851,12 @@ export class Renderer {
       ctx.lineWidth = 1.2;
       ctx.stroke();
     }
+    // Canopy rim light.
+    ctx.strokeStyle = withAlpha(palette.light, 0.35);
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.arc(cx - r * 0.35, cy - r * 0.55, r * 0.5, Math.PI * 1.05, Math.PI * 1.6);
+    ctx.stroke();
     // Berries.
     ctx.fillStyle = withAlpha(surface.accent, 0.75);
     for (let i = 0; i < 3; i += 1) {
@@ -773,6 +881,23 @@ export class Renderer {
     // Roof edge.
     ctx.fillStyle = withAlpha(surface.wallEdge, 0.4);
     ctx.fillRect(x + 2, y + 2, w - 4, 8);
+    // Roof props vary per building.
+    if (seed > 0.35) {
+      ctx.fillStyle = withAlpha(surface.wallEdge, 0.45);
+      ctx.fillRect(x + w * 0.18, y + 12, 12, 8);
+    }
+    if (seed > 0.55) {
+      ctx.strokeStyle = withAlpha(surface.wallEdge, 0.8);
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(x + w * 0.72, y + 2);
+      ctx.lineTo(x + w * 0.72, y - 12);
+      ctx.stroke();
+      ctx.fillStyle = withAlpha(surface.accent, 0.9);
+      ctx.beginPath();
+      ctx.arc(x + w * 0.72, y - 12, 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
     // Windows, deterministic per building.
     for (let wy = y + 16; wy < y + h - 8; wy += 14) {
       for (let wx = x + 8; wx < x + w - 8; wx += 14) {
@@ -815,6 +940,21 @@ export class Renderer {
       ctx.roundRect(px, y + 4, 6, 6, 2);
       ctx.fill();
     }
+    // Crate on some docks.
+    if (seed > 0.5) {
+      const crate = Math.min(14, w * 0.2);
+      const crateX = x + w - crate - 6;
+      const crateY = y + h - crate - 6;
+      ctx.fillStyle = withAlpha(surface.wallEdge, 0.5);
+      ctx.fillRect(crateX, crateY, crate, crate);
+      ctx.strokeStyle = withAlpha(surface.wallEdge, 0.9);
+      ctx.lineWidth = 1;
+      ctx.strokeRect(crateX, crateY, crate, crate);
+      ctx.beginPath();
+      ctx.moveTo(crateX, crateY);
+      ctx.lineTo(crateX + crate, crateY + crate);
+      ctx.stroke();
+    }
     // Foam line along the water edge.
     ctx.strokeStyle = withAlpha(surface.grid, 0.8);
     ctx.lineWidth = 2;
@@ -833,6 +973,12 @@ export class Renderer {
     ctx.beginPath();
     ctx.roundRect(x, y, w, h, 6);
     ctx.fill();
+    const pulse = 0.5 + 0.5 * Math.sin(this.time * 3 + x * 0.02);
+    // Soft outer glow pulses.
+    ctx.strokeStyle = withAlpha(surface.accent, 0.16 + pulse * 0.2);
+    ctx.lineWidth = 7;
+    ctx.stroke();
+    // Crisp frame.
     ctx.strokeStyle = withAlpha(surface.accent, 0.9);
     ctx.lineWidth = 2;
     ctx.stroke();
@@ -847,11 +993,16 @@ export class Renderer {
       ctx.lineTo(x + w - 3, hy + 5);
       ctx.stroke();
     }
-    // Glow node.
+    // Glow node with a pulsing ring.
     ctx.fillStyle = withAlpha(surface.accent, 0.8);
     ctx.beginPath();
     ctx.arc(x + w / 2, y + h / 2, 2.5, 0, Math.PI * 2);
     ctx.fill();
+    ctx.strokeStyle = withAlpha(surface.accent, 0.5);
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(x + w / 2, y + h / 2, 5 + pulse * 2, 0, Math.PI * 2);
+    ctx.stroke();
   }
 
   private drawPickups(ctx: CanvasRenderingContext2D, state: GameState): void {
