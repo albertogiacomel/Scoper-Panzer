@@ -683,6 +683,14 @@ function boot(): void {
     throw new Error('Integrazione videogames-kit non riuscita', { cause: error });
   }
 
+  // iOS suspends the Web Audio context on background tabs, calls or lock. Re-unlock
+  // on every gesture so sound recovers without reloading the page.
+  const resumeAudio = (): void => {
+    if (kit) void kit.audio.unlock();
+  };
+  document.addEventListener('pointerdown', resumeAudio, { passive: true });
+  document.addEventListener('keydown', resumeAudio);
+
   renderer.refreshTheme();
 
   const appearanceObserver = new MutationObserver(() => {

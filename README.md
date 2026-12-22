@@ -48,6 +48,7 @@ npm run sync:kit     # ri-vendorizza il kit da ../videogames-kit (solo se il kit
 - Pensato per il telefono in **orizzontale**: sotto 560px di altezza la shell occupa il viewport, l'HUD diventa una riga compatta a 6 celle, i pulsanti Pausa/Sonar flottano sulla mappa e guida/footer escono dal layout. In verticale su touch appare l'invito a ruotare il telefono (IT/EN).
 - Su iOS (Edge usa WebKit) il fullscreen nativo non esiste su iPhone: il controller del kit passa al fallback CSS (`ag-fullscreen` + `fullscreen-mode`), che nasconde header e guida lasciando i controlli per uscire.
 - Rispetto delle safe-area (notch, home indicator), niente callout/selezione/evidenziazione al tocco sul canvas, niente rimbalzo di pagina (`overscroll-behavior: none`) e fallback `vh` per i browser senza `dvh/svh`.
+- Audio su iOS: il contesto Web Audio viene risbloccato a ogni gesto (tocco o tasto), così si riprende dopo sospensione, chiamate o blocco schermo. Con l'interruttore del silenzioso attivo iOS muta comunque l'audio del browser: va disattivato per sentire il gioco.
 - Aggiunta alla schermata Home supportata: `apple-touch-icon.png` (180×180) e metadati `apple-mobile-web-app-*`.
 - **Web app installabile (PWA)**: `manifest.webmanifest` con `display: standalone` e `orientation: landscape`, icone 192/512. Su iPhone "Aggiungi alla schermata Home" avvia il gioco a tutto schermo (senza barra indirizzi), la via più vicina a un'app mobile senza un Mac/Xcode per una app nativa.
 
