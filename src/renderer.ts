@@ -16,6 +16,14 @@ import {
   type SimEvent,
   type PickupKind,
 } from './sim.js';
+import {
+  ENVIRONMENTS,
+  environmentForWave,
+  environmentSurface,
+  hash2,
+  type Environment,
+  type EnvironmentSurface,
+} from './environment.js';
 
 export interface Palette {
   ground: string;
@@ -161,6 +169,8 @@ export class Renderer {
   private damageFlash = 0;
   private lightFlash = 0;
   private touch: TouchOverlay = { left: null, right: null };
+  private environment: Environment = ENVIRONMENTS[0]!;
+  private surface: EnvironmentSurface = ENVIRONMENTS[0]!.light;
   private lastWidth = 0;
   private lastHeight = 0;
   /** Letterbox layout in backing pixels: uniform scale and offsets of the 960×600 logical view. */
@@ -368,11 +378,13 @@ export class Renderer {
 
   render(state: GameState): void {
     this.updateLayout();
-    const { ctx, palette } = this;
+    this.environment = environmentForWave(state.wave);
+    this.surface = environmentSurface(this.environment, this.canvas.ownerDocument.documentElement.classList.contains('dark'));
+    const { ctx } = this;
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = palette.ground;
+    ctx.fillStyle = this.surface.ground;
     ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
     ctx.setTransform(this.scalePx, 0, 0, this.scalePx, this.offXPx, this.offYPx);
 
@@ -408,15 +420,16 @@ export class Renderer {
   }
 
   private drawGround(ctx: CanvasRenderingContext2D, state: GameState): void {
-    const { palette } = this;
-    ctx.fillStyle = palette.groundAlt;
+    const { palette, surface, environment } = this;
+    ctx.fillStyle = surface.groundAlt;
     const cell = 200;
     for (let gx = 0; gx < WORLD_W; gx += cell) {
       for (let gy = 0; gy < WORLD_H; gy += cell) {
         if (((gx / cell) + (gy / cell)) % 2 === 0) ctx.fillRect(gx, gy, cell, cell);
       }
     }
-    ctx.strokeStyle = withAlpha(palette.grid, 0.55);
+    this.drawGroundTexture(ctx, environment, surface);
+    ctx.strokeStyle = withAlpha(surface.grid, 0.55);
     ctx.lineWidth = 1;
     ctx.beginPath();
     for (let x = 0; x <= WORLD_W; x += 80) {
@@ -430,14 +443,14 @@ export class Renderer {
     ctx.stroke();
 
     // Arena perimeter and sector marks give the battlefield an identity.
-    ctx.strokeStyle = withAlpha(palette.accent, 0.5);
+    ctx.strokeStyle = withAlpha(surface.accent, 0.5);
     ctx.lineWidth = 3;
     ctx.setLineDash([18, 12]);
     ctx.strokeRect(14, 14, WORLD_W - 28, WORLD_H - 28);
     ctx.setLineDash([]);
 
     // Corner brackets frame the arena.
-    ctx.strokeStyle = withAlpha(palette.accent, 0.55);
+    ctx.strokeStyle = withAlpha(surface.accent, 0.55);
     ctx.lineWidth = 3;
     const corner = 34;
     const corners: Array<[number, number, number, number]> = [
@@ -457,7 +470,7 @@ export class Renderer {
     ctx.fillStyle = withAlpha(palette.muted, 0.5);
     ctx.font = '700 26px ui-sans-serif, system-ui, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('SETTORE 7', WORLD_W / 2, 52);
+    ctx.fillText(`SETTORE 7 · ${environment.name.toUpperCase()}`, WORLD_W / 2, 52);
     ctx.font = '600 14px ui-sans-serif, system-ui, sans-serif';
     ctx.fillText('SCOPER PANZER · LINEA DI RICOGNIZIONE', WORLD_W / 2, 74);
     ctx.textAlign = 'left';
@@ -482,72 +495,363 @@ export class Renderer {
     void state;
   }
 
-  private drawObstacles(ctx: CanvasRenderingContext2D, obstacles: readonly Obstacle[]): void {
-    const { palette } = this;
-    for (const obstacle of obstacles) {
-      const { x, y, w, h } = obstacle;
-      const radius = 10;
-      // Drop shadow.
-      ctx.fillStyle = withAlpha(palette.shadow, 0.55);
-      ctx.beginPath();
-      ctx.roundRect(x + 4, y + 7, w, h, radius);
-      ctx.fill();
-      // Edge ring gives the block thickness.
-      ctx.fillStyle = palette.wallEdge;
-      ctx.beginPath();
-      ctx.roundRect(x - 2, y - 2, w + 4, h + 4, radius + 2);
-      ctx.fill();
-      // Face.
-      ctx.fillStyle = palette.wall;
-      ctx.beginPath();
-      ctx.roundRect(x, y, w, h, radius);
-      ctx.fill();
-      ctx.save();
-      ctx.beginPath();
-      ctx.roundRect(x, y, w, h, radius);
-      ctx.clip();
-      // Diagonal hatching.
-      ctx.strokeStyle = withAlpha(palette.wallEdge, 0.22);
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      for (let hx = x - h; hx < x + w; hx += 16) {
-        ctx.moveTo(hx, y + h);
-        ctx.lineTo(hx + h, y);
-      }
-      ctx.stroke();
-      // Inner shade at the bottom sells the depth.
-      const shade = ctx.createLinearGradient(0, y + h * 0.5, 0, y + h);
-      shade.addColorStop(0, withAlpha(palette.shadow, 0));
-      shade.addColorStop(1, withAlpha(palette.shadow, 0.45));
-      ctx.fillStyle = shade;
-      ctx.fillRect(x, y + h * 0.5, w, h * 0.5);
-      ctx.restore();
-      // Top highlight.
-      ctx.strokeStyle = withAlpha(palette.light, 0.35);
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.moveTo(x + 8, y + 4);
-      ctx.lineTo(x + w - 8, y + 4);
-      ctx.stroke();
-      // Corner rivets on blocks big enough to carry them.
-      if (w > 40 && h > 40) {
-        for (const [rx, ry] of [
-          [x + 8, y + 8],
-          [x + w - 8, y + 8],
-          [x + 8, y + h - 8],
-          [x + w - 8, y + h - 8],
-        ] as const) {
-          ctx.fillStyle = withAlpha(palette.light, 0.32);
-          ctx.beginPath();
-          ctx.arc(rx, ry, 1.6, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = withAlpha(palette.ink, 0.35);
-          ctx.beginPath();
-          ctx.arc(rx + 0.6, ry + 0.6, 1.1, 0, Math.PI * 2);
-          ctx.fill();
+  /** Deterministic per-environment ground decorations, culled to the visible world rect. */
+  private drawGroundTexture(ctx: CanvasRenderingContext2D, environment: Environment, surface: EnvironmentSurface): void {
+    const halfW = VIEW_W / 2;
+    const halfH = VIEW_H / 2;
+    const left = Math.max(0, this.camX - halfW - 40);
+    const right = Math.min(WORLD_W, this.camX + halfW + 40);
+    const top = Math.max(0, this.camY - halfH - 40);
+    const bottom = Math.min(WORLD_H, this.camY + halfH + 40);
+    const step = 68;
+    for (let gx = Math.floor(left / step) * step; gx <= right; gx += step) {
+      for (let gy = Math.floor(top / step) * step; gy <= bottom; gy += step) {
+        const h = hash2(gx, gy, 1);
+        const k = hash2(gx, gy, 2);
+        const x = gx + h * step;
+        const y = gy + k * step;
+        switch (environment.id) {
+          case 'deserto':
+            ctx.fillStyle = withAlpha(surface.wallEdge, 0.16);
+            ctx.beginPath();
+            ctx.arc(x, y, 1 + h * 1.8, 0, Math.PI * 2);
+            ctx.fill();
+            if (h > 0.72) {
+              ctx.strokeStyle = withAlpha(surface.grid, 0.7);
+              ctx.lineWidth = 1.5;
+              ctx.beginPath();
+              ctx.arc(x + 10, y + 6, 12 + k * 10, Math.PI * 1.05, Math.PI * 1.75);
+              ctx.stroke();
+            }
+            break;
+          case 'montagna':
+            ctx.strokeStyle = withAlpha(surface.wallEdge, 0.3);
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.moveTo(x, y);
+            ctx.lineTo(x + 6 + k * 8, y + 4);
+            ctx.lineTo(x + 10 + h * 6, y + 9);
+            ctx.stroke();
+            if (k > 0.78) {
+              ctx.fillStyle = withAlpha('#ffffff', 0.35);
+              ctx.beginPath();
+              ctx.arc(x + 8, y + 12, 2 + h * 2, 0, Math.PI * 2);
+              ctx.fill();
+            }
+            break;
+          case 'mare':
+            ctx.strokeStyle = withAlpha(surface.grid, 0.6);
+            ctx.lineWidth = 1.4;
+            ctx.beginPath();
+            ctx.moveTo(x - 9, y);
+            ctx.quadraticCurveTo(x - 4.5, y - 3.5, x, y);
+            ctx.quadraticCurveTo(x + 4.5, y + 3.5, x + 9, y);
+            ctx.stroke();
+            if (h > 0.8) {
+              ctx.fillStyle = withAlpha(surface.wallEdge, 0.25);
+              ctx.beginPath();
+              ctx.arc(x + 2, y - 6, 1.4, 0, Math.PI * 2);
+              ctx.fill();
+            }
+            break;
+          case 'bosco':
+            ctx.strokeStyle = withAlpha(surface.wallEdge, 0.35);
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.moveTo(x, y + 5);
+            ctx.lineTo(x - 2, y - 3);
+            ctx.moveTo(x, y + 5);
+            ctx.lineTo(x + 1, y - 4);
+            ctx.moveTo(x, y + 5);
+            ctx.lineTo(x + 3, y - 2);
+            ctx.stroke();
+            if (k > 0.7) {
+              ctx.fillStyle = withAlpha(surface.wall, 0.35);
+              ctx.beginPath();
+              ctx.arc(x + 14, y + 8, 4 + h * 5, 0, Math.PI * 2);
+              ctx.fill();
+            }
+            break;
+          case 'citta':
+            ctx.strokeStyle = withAlpha(surface.grid, 0.45);
+            ctx.lineWidth = 1;
+            ctx.strokeRect(x, y, 14 + h * 6, 10 + k * 6);
+            if (h > 0.75) {
+              ctx.fillStyle = withAlpha(surface.wallEdge, 0.2);
+              ctx.beginPath();
+              ctx.arc(x + 20, y + 16, 2.4, 0, Math.PI * 2);
+              ctx.fill();
+            }
+            break;
+          case 'sci-fi': {
+            const len = 10 + h * 16;
+            const bendY = y + (k > 0.5 ? 8 : -8);
+            ctx.strokeStyle = withAlpha(surface.accent, 0.28);
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.moveTo(x, y);
+            ctx.lineTo(x + len, y);
+            ctx.lineTo(x + len, bendY);
+            ctx.stroke();
+            if (k > 0.6) {
+              ctx.fillStyle = withAlpha(surface.accent, 0.45);
+              ctx.beginPath();
+              ctx.arc(x + len, bendY, 1.6, 0, Math.PI * 2);
+              ctx.fill();
+            }
+            break;
+          }
+          default:
+            break;
         }
       }
     }
+  }
+
+  private drawObstacles(ctx: CanvasRenderingContext2D, obstacles: readonly Obstacle[]): void {
+    for (const obstacle of obstacles) {
+      const seed = hash2(obstacle.x, obstacle.y, 11);
+      switch (this.environment.id) {
+        case 'bosco':
+          this.drawTreeObstacle(ctx, obstacle, seed);
+          break;
+        case 'montagna':
+          this.drawRockObstacle(ctx, obstacle, seed);
+          break;
+        case 'citta':
+          this.drawBuildingObstacle(ctx, obstacle, seed);
+          break;
+        case 'mare':
+          this.drawPierObstacle(ctx, obstacle, seed);
+          break;
+        case 'sci-fi':
+          this.drawNeonObstacle(ctx, obstacle);
+          break;
+        default:
+          this.drawRuinObstacle(ctx, obstacle, seed);
+          break;
+      }
+    }
+  }
+
+  /** Soft drop shadow shared by every obstacle silhouette. */
+  private obstacleShadow(ctx: CanvasRenderingContext2D, { x, y, w, h }: Obstacle, radius: number): void {
+    ctx.fillStyle = withAlpha(this.palette.shadow, 0.55);
+    ctx.beginPath();
+    ctx.roundRect(x + 4, y + 7, w, h, radius);
+    ctx.fill();
+  }
+
+  /** Desert: sand-worn stone ruin. */
+  private drawRuinObstacle(ctx: CanvasRenderingContext2D, obstacle: Obstacle, seed: number): void {
+    const { surface } = this;
+    const { x, y, w, h } = obstacle;
+    this.obstacleShadow(ctx, obstacle, 10);
+    ctx.fillStyle = surface.wall;
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, 10);
+    ctx.fill();
+    ctx.strokeStyle = withAlpha(surface.wallEdge, 0.9);
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    // Wind-blown sand pile on top.
+    ctx.fillStyle = withAlpha(surface.groundAlt, 0.95);
+    ctx.beginPath();
+    ctx.roundRect(x + 3, y - 3, w - 6, Math.min(10, h * 0.24), 6);
+    ctx.fill();
+    // Cracks.
+    ctx.strokeStyle = withAlpha(surface.wallEdge, 0.45);
+    ctx.lineWidth = 1.2;
+    for (let i = 0; i < 3; i += 1) {
+      const cx = x + 8 + hash2(i, seed, 1) * (w - 16);
+      const cy = y + 8 + hash2(i, seed, 2) * (h - 16);
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(cx + 6, cy + 5);
+      ctx.lineTo(cx + 3, cy + 11);
+      ctx.stroke();
+    }
+  }
+
+  /** Mountain: jagged boulder with a snow cap. */
+  private drawRockObstacle(ctx: CanvasRenderingContext2D, obstacle: Obstacle, seed: number): void {
+    const { surface } = this;
+    const { x, y, w, h } = obstacle;
+    const cx = x + w / 2;
+    const cy = y + h / 2;
+    this.obstacleShadow(ctx, obstacle, Math.min(w, h) / 3);
+    const points = 9;
+    const outline = (): void => {
+      ctx.beginPath();
+      for (let i = 0; i < points; i += 1) {
+        const angle = (Math.PI * 2 * i) / points;
+        const rx = (w / 2) * (0.82 + hash2(i, seed, 1) * 0.28);
+        const ry = (h / 2) * (0.82 + hash2(i, seed, 2) * 0.28);
+        const px = cx + Math.cos(angle) * rx;
+        const py = cy + Math.sin(angle) * ry;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+    };
+    outline();
+    ctx.fillStyle = surface.wall;
+    ctx.fill();
+    ctx.strokeStyle = withAlpha(surface.wallEdge, 0.9);
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.save();
+    outline();
+    ctx.clip();
+    // Snow on the upper edge.
+    ctx.fillStyle = withAlpha('#ffffff', 0.45);
+    ctx.beginPath();
+    ctx.ellipse(cx, y + 2, w * 0.5, Math.min(12, h * 0.22), 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Rock cracks.
+    ctx.strokeStyle = withAlpha(surface.wallEdge, 0.5);
+    ctx.lineWidth = 1.3;
+    for (let i = 0; i < 3; i += 1) {
+      const sx = x + hash2(i, seed, 3) * w;
+      const sy = y + h * 0.35 + hash2(i, seed, 4) * h * 0.5;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.lineTo(sx + 7, sy + 6);
+      ctx.lineTo(sx + 4, sy + 13);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  /** Forest: tree trunk with an overlapping canopy. */
+  private drawTreeObstacle(ctx: CanvasRenderingContext2D, obstacle: Obstacle, seed: number): void {
+    const { surface, palette } = this;
+    const { x, y, w, h } = obstacle;
+    const cx = x + w / 2;
+    const cy = y + h / 2;
+    const r = Math.min(w, h) / 2;
+    this.obstacleShadow(ctx, obstacle, Math.min(w, h) / 3);
+    // Trunk.
+    ctx.fillStyle = withAlpha(palette.ink, 0.8);
+    ctx.beginPath();
+    ctx.roundRect(cx - r * 0.14, cy, r * 0.28, h / 2, r * 0.1);
+    ctx.fill();
+    // Canopy.
+    for (let i = 0; i < 3; i += 1) {
+      const ox = (i - 1) * r * 0.42;
+      const oy = i === 1 ? -r * 0.28 : r * 0.05;
+      const radius = r * (0.55 + hash2(i, seed, 5) * 0.18);
+      ctx.fillStyle = i === 1 ? surface.wall : withAlpha(surface.wall, 0.9);
+      ctx.beginPath();
+      ctx.arc(cx + ox, cy + oy - r * 0.2, radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = withAlpha(surface.wallEdge, 0.4);
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    }
+    // Berries.
+    ctx.fillStyle = withAlpha(surface.accent, 0.75);
+    for (let i = 0; i < 3; i += 1) {
+      ctx.beginPath();
+      ctx.arc(cx - r * 0.4 + hash2(i, seed, 6) * r * 0.8, cy - r * 0.5 + hash2(i, seed, 7) * r * 0.6, 1.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  /** City: concrete block with a roof edge and lit windows. */
+  private drawBuildingObstacle(ctx: CanvasRenderingContext2D, obstacle: Obstacle, seed: number): void {
+    const { surface } = this;
+    const { x, y, w, h } = obstacle;
+    this.obstacleShadow(ctx, obstacle, 4);
+    ctx.fillStyle = surface.wall;
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, 4);
+    ctx.fill();
+    ctx.strokeStyle = withAlpha(surface.wallEdge, 0.9);
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    // Roof edge.
+    ctx.fillStyle = withAlpha(surface.wallEdge, 0.4);
+    ctx.fillRect(x + 2, y + 2, w - 4, 8);
+    // Windows, deterministic per building.
+    for (let wy = y + 16; wy < y + h - 8; wy += 14) {
+      for (let wx = x + 8; wx < x + w - 8; wx += 14) {
+        ctx.fillStyle = hash2(wx, wy, seed) > 0.3 ? withAlpha(surface.accent, 0.55) : withAlpha(surface.wallEdge, 0.18);
+        ctx.fillRect(wx, wy, 7, 6);
+      }
+    }
+    // Door on tall buildings.
+    if (h > 60) {
+      ctx.fillStyle = withAlpha(surface.wallEdge, 0.85);
+      ctx.fillRect(x + w / 2 - 6, y + h - 16, 12, 14);
+    }
+  }
+
+  /** Sea: weathered dock platform over the water. */
+  private drawPierObstacle(ctx: CanvasRenderingContext2D, obstacle: Obstacle, seed: number): void {
+    const { surface, palette } = this;
+    const { x, y, w, h } = obstacle;
+    this.obstacleShadow(ctx, obstacle, 6);
+    ctx.fillStyle = surface.wall;
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, 8);
+    ctx.fill();
+    ctx.strokeStyle = withAlpha(surface.wallEdge, 0.9);
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    // Planks.
+    ctx.strokeStyle = withAlpha(surface.wallEdge, 0.35);
+    ctx.lineWidth = 1.5;
+    for (let py = y + 10; py < y + h; py += 12) {
+      ctx.beginPath();
+      ctx.moveTo(x + 4, py);
+      ctx.lineTo(x + w - 4, py);
+      ctx.stroke();
+    }
+    // Mooring posts.
+    ctx.fillStyle = withAlpha(palette.ink, 0.7);
+    for (const px of [x + 6, x + w - 12]) {
+      ctx.beginPath();
+      ctx.roundRect(px, y + 4, 6, 6, 2);
+      ctx.fill();
+    }
+    // Foam line along the water edge.
+    ctx.strokeStyle = withAlpha(surface.grid, 0.8);
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x + 2, y + h + 3);
+    ctx.quadraticCurveTo(x + w / 2, y + h + 6 + seed * 4, x + w - 2, y + h + 3);
+    ctx.stroke();
+  }
+
+  /** Sci-fi: dark slab with a glowing neon frame. */
+  private drawNeonObstacle(ctx: CanvasRenderingContext2D, obstacle: Obstacle): void {
+    const { surface, palette } = this;
+    const { x, y, w, h } = obstacle;
+    this.obstacleShadow(ctx, obstacle, 6);
+    ctx.fillStyle = withAlpha(palette.ink, 0.88);
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, 6);
+    ctx.fill();
+    ctx.strokeStyle = withAlpha(surface.accent, 0.9);
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    // Inner circuit traces.
+    ctx.strokeStyle = withAlpha(surface.accent, 0.35);
+    ctx.lineWidth = 1.2;
+    for (let hy = y + 9; hy < y + h; hy += 14) {
+      ctx.beginPath();
+      ctx.moveTo(x + 3, hy);
+      ctx.lineTo(x + w * 0.35, hy);
+      ctx.lineTo(x + w * 0.45, hy + 5);
+      ctx.lineTo(x + w - 3, hy + 5);
+      ctx.stroke();
+    }
+    // Glow node.
+    ctx.fillStyle = withAlpha(surface.accent, 0.8);
+    ctx.beginPath();
+    ctx.arc(x + w / 2, y + h / 2, 2.5, 0, Math.PI * 2);
+    ctx.fill();
   }
 
   private drawPickups(ctx: CanvasRenderingContext2D, state: GameState): void {

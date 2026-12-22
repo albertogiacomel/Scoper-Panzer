@@ -32,7 +32,10 @@
               <h1 class="sp-title ag-title" data-i18n="title">Scoper Panzer</h1>
             </div>
           </div>
-          <div id="kit-controls" class="sp-kit-mount ag-kit-mount"></div>
+          <div class="sp-topbar-actions">
+            <button id="btn-help" class="ag-button" type="button" aria-haspopup="dialog" aria-controls="help-dialog" data-i18n="help">Aiuto</button>
+            <div id="kit-controls" class="sp-kit-mount ag-kit-mount"></div>
+          </div>
         </header>
 
         <p class="sp-rotate-hint" role="status" data-i18n="rotateHint">Ruota il telefono in orizzontale per giocare</p>
@@ -78,7 +81,6 @@
                 role="application"
                 aria-label="Campo di battaglia. Usa WASD o frecce per muoverti, il mouse per mirare, clic o Spazio per sparare, E per il sonar."
                 data-i18n-aria="canvasAria"
-                aria-describedby="guide-title"
               ></canvas>
 
               <div id="overlay-start" class="sp-overlay" role="dialog" aria-modal="false" aria-labelledby="start-title">
@@ -177,8 +179,13 @@
             </div>
           </section>
 
-          <section class="sp-guide ag-panel" aria-labelledby="guide-title">
-            <h2 id="guide-title" class="sp-section-title" data-i18n="guideTitle">Come si gioca</h2>
+          <dialog id="help-dialog" class="sp-help" aria-labelledby="guide-title">
+            <div class="sp-help-head">
+              <h2 id="guide-title" class="sp-section-title" data-i18n="guideTitle">Come si gioca</h2>
+              <form method="dialog">
+                <button class="ag-button" type="submit" data-i18n="closeGuide">Chiudi</button>
+              </form>
+            </div>
             <div class="sp-guide-grid">
               <article class="sp-guide-card">
                 <h3 data-i18n="guideKeyboardTitle">Tastiera</h3>
@@ -214,7 +221,7 @@
                 tradiscono un panzer nascosto.
               </span>
             </p>
-          </section>
+          </dialog>
         </main>
 
         <footer class="sp-footer">

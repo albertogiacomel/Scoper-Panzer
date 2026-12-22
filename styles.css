@@ -107,6 +107,15 @@ body {
   align-items: center;
 }
 
+.sp-topbar-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+
 /* HUD */
 .sp-main {
   display: flex;
@@ -507,13 +516,34 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Guide */
-.sp-guide {
-  margin: 0;
-  padding: clamp(14px, 2vw, 20px);
+/* Help dialog: the how-to-play guide lives here, opened from the "Aiuto" button. */
+.sp-help {
+  width: min(920px, calc(100% - 24px));
+  max-width: 100%;
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: clamp(14px, 2.5vw, 24px);
+  border: 2px solid var(--ag-border);
+  border-radius: 20px;
+  background: var(--ag-panel);
+  color: var(--ag-ink);
+  overflow: auto;
+}
+
+.sp-help::backdrop {
+  background: rgb(10 15 25 / 55%);
+}
+
+.sp-help-head {
   display: flex;
-  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
   gap: 12px;
+  margin-bottom: 12px;
+}
+
+.sp-help-head form {
+  margin: 0;
 }
 
 .sp-section-title {
@@ -594,10 +624,6 @@ body {
 body.fullscreen-mode {
   margin: 0;
   overflow: hidden;
-}
-
-body.fullscreen-mode .sp-guide {
-  display: none;
 }
 
 /* The brand leaves the layout; a compact controls row keeps settings, sound and
@@ -826,7 +852,6 @@ body.fullscreen-mode .stage {
     display: none;
   }
 
-  .sp-guide,
   .sp-footer {
     display: none;
   }

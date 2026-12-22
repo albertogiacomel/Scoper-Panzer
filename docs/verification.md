@@ -8,19 +8,21 @@ Comando: `npm run build` (equivale a `node scripts/build.js`).
 
 ```
 PASS videogames-kit 0.3.0: 17 files verified (66682 bytes), source 5b7b3285fe33
-Build verified: 32 static files, 278908 bytes (11 app files), budget 600000 bytes
-  dist entrypoint: dist/index.html · sha256 e2a1af089f5bd86a
+Build verified: 33 static files, 296193 bytes (12 app files), budget 600000 bytes
+  dist entrypoint: dist/index.html · sha256 a42753e85edd3323
 ```
 
 - Il manifest vendorizzato (`vendor/videogames-kit/manifest.json`) corrisponde al commit `5b7b3285fe33108cfac38b8229b72ac12cba9f21` con `dirty: false`; ogni build esegue `node scripts/vendor-kit.js --check` e fallisce su hash, versione o file non gestiti.
 - `tsc -p tsconfig.json` in modalità strict con `noUncheckedIndexedAccess`, `NodeNext`, output `dist/js/`; ogni file `.js` di `dist/` passa `node --check`.
-- Budget statico: 278.908 byte su 600.000 (46,5%). `index.html` non carica risorse http(s) esterne; il controllo fallisce in caso contrario.
+- Budget statico: 296.193 byte su 600.000 (49,4%). `index.html` non carica risorse http(s) esterne; il controllo fallisce in caso contrario.
 - Ottimizzazione: `build.js` legge i file e verifica `node --check` in parallelo (pool limitato a 8 worker) invece che in sequenza; l'output è identico (stesso conteggio byte e sha256).
 - Nessun file del kit è stato modificato: il limite `colorblind` dello `SettingsStore` del kit è risolto lato consumer in `src/settings.ts` (vedi punto 4).
 
 ## 2. Test unitari
 
-Comando: `npm test` (`node scripts/build.js && node --test tests`). Esito: **33/33 pass**.
+Comando: `npm test` (`node scripts/build.js && node --test tests`). Esito: **38/38 pass**.
+
+- `tests/environment.test.mjs` (5 test): 6 ambientazioni con id unici e palette complete (chiara e scura), ciclo per ondata (`deserto → montagna → mare → bosco → città → orbita` e ritorno), fallback su ondata non valida, scelta della superficie per tema e hash deterministico con seed, in `[0, 1)` e ben distribuito.
 
 - `tests/serve.test.mjs` (2 test): il server statico serve file con MIME corretto, HEAD senza body e index delle directory (con e senza slash finale); rifiuta metodi non GET/HEAD (405 + `allow`), URL malformati o con byte nullo (400), path traversal anche percent-encoded (403) e file mancanti (404).
 
@@ -30,50 +32,53 @@ Comando: `npm test` (`node scripts/build.js && node --test tests`). Esito: **33/
 
 ## 3. Test end-to-end nel browser
 
-Comando: `npm run test:browser` (`node scripts/build.js && node scripts/browser-test.js`). Esito: **34/34 controlli superati**, 15 screenshot in `artifacts/`, report macchina in `artifacts/report.json`.
+Comando: `npm run test:browser` (`node scripts/build.js && node scripts/browser-test.js`). Esito: **37/37 controlli superati**, 22 screenshot in `artifacts/`, report macchina in `artifacts/report.json`.
 
 Ambiente del test: server statico locale `scripts/serve.js` su `127.0.0.1` (porta effimera), Edge headless via Playwright; nessuna richiesta esterna, nessuna risposta = 400, nessun errore di pagina, nessun errore di console.
 
 Controlli superati:
 
 1. Boot: `window.__scoperReady` in ~0,2 s; titolo "Scoper Panzer — svela i panzer nascosti"; overlay iniziale attivo; stato salvataggio `empty`; CTA "Inizia la missione" abilitata.
-2. Layout 1280×800: HUD 6 colonne uguali su 1 riga (scarto larghezze 0 px), guida 4 card su 1 riga (scarto 0 px), nessun overflow orizzontale, nessun elemento oltre il viewport.
-3. Layout 390×844: HUD 2 colonne × 3 righe, guida 1 colonna × 4 righe, nessun overflow.
-4. Layout 320×640: HUD 2 colonne × 3 righe, guida 1 colonna × 4 righe, nessun overflow.
-5. Avvio partita: hp 4/4, ondata 1, 4 panzer in coda.
-6. Movimento tastiera reale: D +108,5 px, A -101,5 px (blocco sul bordo/ostacolo verificato anche nei test unitari).
-7. Mouse: movimento sul canvas + pressione del tasto sinistro → `shots=1`.
-8. Sonar con E: cooldown 4,87 s, testo di stato "Sonar in ricarica · 4.9s".
-9. Schermata di gioco: 5 nemici svelati, faro e anelli sonar visibili (`artifacts/04-playing.png`).
-10. Mira con mouse su un bersaglio reale e uccisione: `kills 0→1`, `score 0→100`, HUD 100, combo ×1.
-11. Pausa con Esc: overlay visibile, motivi lifecycle `[manual]`, posizione/colpi/punteggio congelati dopo 450 ms; screenshot `05-pause.png`.
-12. Ripresa con Esc: overlay nascosto, motivi lifecycle vuoti.
-13. Dialog impostazioni dal kit: `dialogOpen=true`, motivi lifecycle `[settings]`, nessun overlay di pausa manuale.
-14. Tema scuro dal kit: `themeSetting=dark`, `data-ag-theme=dark`, `html.dark=true`; screenshot `06-settings-dark.png`.
-15. Lingua inglese dal kit: etichetta HUD "Score", dialog localizzato.
-16. Tema colorblind dal kit: `themeSetting=colorblind`, `data-ag-theme=colorblind`, `html.dark=false`, sfondo root `rgb(238, 243, 248)`, palette canvas `--sp-ground:#eef3f8`, selettore su `colorblind`, valore persistito in `ag-games:scoper-panzer:settings:v1`, stato dialog "Preferences saved on this device."; screenshot `06b-settings-colorblind.png`.
-17. Persistenza impostazioni: dopo il ritorno a tema scuro e lingua italiana, `ag-games:scoper-panzer:settings:v1` contiene `theme: "dark"`.
-18. Chiusura dialog con Esc: `dialogOpen=false`, motivi lifecycle vuoti, gioco riavviato.
-19. Game over (dopo aver esposto il panzer a una squadriglia di scout svelati): overlay finale visibile, punteggio overlay = simulazione (100), record 100, `runs=1`, `saveStatus=persistent`, payload `{version:1,data:{bestScore:100,...}}` in `ag-games:scoper-panzer:progress:v1`, badge "Nuovo record!"; screenshot `07-gameover.png`.
-20. Riprova: nuova partita con hp 4/4, ondata 1, punteggio 0, record conservato.
-21. Secondo game over → "Torna al menu": fase `menu`, overlay iniziale visibile, focus sul pulsante di avvio.
-22. Avvio da tastiera: Enter sul pulsante focalizzato avvia una partita nuova.
-23. Pausa con P → "Ricomincia": nuova partita in esecuzione, overlay nascosto, motivo manuale rimosso.
-24. Pausa → "Impostazioni": dialog aperto con motivi `[manual, settings]`; screenshot `08-pause-settings.png`; Esc chiude il dialog e torna all'overlay di pausa manuale.
-25. "Riprendi": pausa manuale rimossa, overlay nascosto.
-26. Fullscreen dal pulsante del kit (Fullscreen API nativa attiva): `body.fullscreen-mode` presente, brand dell'header e sezione "Come si gioca" nascosti, HUD visibile, controlli del kit raggiungibili, riga controlli sopra l'HUD senza sovrapposizioni, stage 1250×541 (canvas 1248×539), canvas interamente nel viewport, nessuno scroll di pagina né overflow orizzontale; screenshot `12-fullscreen.png`.
-27. Uscita dal fullscreen: classe rimossa, header e guida di nuovo visibili.
-28. Nessun errore di pagina, nessun errore di console, nessuna risposta HTTP = 400, nessuna richiesta esterna (solo `http://127.0.0.1:<porta>`).
-29. Contesto mobile 390×844 touch, tema di sistema scuro: layout HUD 2 colonne/guida 1 colonna, canvas 330×437, nessun overflow; screenshot `09-mobile-start.png`.
-30. Hardening iOS: viewport `viewport-fit=cover`, meta `apple-mobile-web-app-*`, link `apple-touch-icon.png` servito (200), manifest PWA `standalone`/`landscape` con 2 icone servite (200), hint di rotazione visibile in portrait touch, canvas `touch-action: none` + `user-select: none`, `overscroll-behavior: none` su body, tap-highlight trasparente.
-31. Tocchi reali sintetizzati via CDP: tap su "Inizia la missione" avvia la partita (screenshot `10-mobile-playing.png`); trascinamento con stick sinistro → panzer spostato a destra di ~115 px; trascinamento con stick destro → 2 colpi sparati (screenshot `11-mobile-touch.png`). Pulsante Pausa alto = 44 px.
-32. Landscape 844×390 touch: HUD 6 colonne × 1 riga, guida e footer nascosti, hint nascosto, stage 818×295, canvas interamente nel viewport (bottom 380/390), nessuno scroll di pagina né overflow orizzontale, pulsante Pausa ≥36 px; screenshot `13-landscape.png`.
-33. Fullscreen fallback (simulazione iPhone senza Fullscreen API: `requestFullscreen` rifiutato): classe `ag-fullscreen` + `body.fullscreen-mode` senza elemento nativo, guida e brand nascosti, HUD e controlli di uscita visibili, nessuno scroll; screenshot `14-fullscreen-fallback.png`.
-34. Uscita dal fallback fullscreen: classe rimossa, chrome ripristinato.
+2. Layout 1280×800: HUD 6 colonne uguali su 1 riga (scarto larghezze 0 px), nessun overflow orizzontale, nessun elemento oltre il viewport.
+3. Pannello Aiuto dal pulsante "Aiuto": dialog modale aperto, 4 card su 4 colonne di larghezza uguale, dialog 920×299 dentro il viewport, nessun overflow; chiusura dal pulsante "Chiudi"; screenshot `01b-help-dialog.png`.
+4. Layout 390×844: HUD 2 colonne × 3 righe, nessun overflow.
+5. Layout 320×640: HUD 2 colonne × 3 righe, nessun overflow.
+6. Avvio partita: hp 4/4, ondata 1, 4 panzer in coda.
+7. Aiuto durante la partita: motivo lifecycle `help`, nessun overlay di pausa manuale; Esc chiude e riprende (motivo rimosso).
+8. Movimento tastiera reale: D +105 px, A -101,5 px (blocco sul bordo/ostacolo verificato anche nei test unitari).
+9. Mouse: movimento sul canvas + pressione del tasto sinistro → `shots=1`.
+10. Sonar con E: cooldown ~4,9 s, testo di stato "Sonar in ricarica · 4.9s".
+11. Schermata di gioco: nemici svelati, faro e anelli sonar visibili (`artifacts/04-playing.png`).
+12. Livelli/ambientazioni: `setWave(1..6)` → `deserto, montagna, mare, bosco, citta, sci-fi`, con 6/6 colori medi del terreno distinti; screenshot `15-env-<n>-<id>.png`.
+13. Mira con mouse su un bersaglio reale e uccisione: `kills 0→1`, `score 0→100`, HUD 100, combo ×1.
+14. Pausa con Esc: overlay visibile, motivi lifecycle `[manual]`, posizione/colpi/punteggio congelati dopo 450 ms; screenshot `05-pause.png`.
+15. Ripresa con Esc: overlay nascosto, motivi lifecycle vuoti.
+16. Dialog impostazioni dal kit: `dialogOpen=true`, motivi lifecycle `[settings]`, nessun overlay di pausa manuale.
+17. Tema scuro dal kit: `themeSetting=dark`, `data-ag-theme=dark`, `html.dark=true`; screenshot `06-settings-dark.png`.
+18. Lingua inglese dal kit: etichetta HUD "Score", dialog localizzato.
+19. Tema colorblind dal kit: `themeSetting=colorblind`, `data-ag-theme=colorblind`, `html.dark=false`, sfondo root `rgb(238, 243, 248)`, palette canvas `--sp-ground:#eef3f8`, selettore su `colorblind`, valore persistito in `ag-games:scoper-panzer:settings:v1`, stato dialog "Preferences saved on this device."; screenshot `06b-settings-colorblind.png`.
+20. Persistenza impostazioni: dopo il ritorno a tema scuro e lingua italiana, `ag-games:scoper-panzer:settings:v1` contiene `theme: "dark"`.
+21. Chiusura dialog con Esc: `dialogOpen=false`, motivi lifecycle vuoti, gioco riavviato.
+22. Game over (dopo aver esposto il panzer a una squadriglia di scout svelati): overlay finale visibile, punteggio overlay = simulazione (100), record 100, `runs=1`, `saveStatus=persistent`, payload `{version:1,data:{bestScore:100,...}}` in `ag-games:scoper-panzer:progress:v1`, badge "Nuovo record!"; screenshot `07-gameover.png`.
+23. Riprova: nuova partita con hp 4/4, ondata 1, punteggio 0, record conservato.
+24. Secondo game over → "Torna al menu": fase `menu`, overlay iniziale visibile, focus sul pulsante di avvio.
+25. Avvio da tastiera: Enter sul pulsante focalizzato avvia una partita nuova.
+26. Pausa con P → "Ricomincia": nuova partita in esecuzione, overlay nascosto, motivo manuale rimosso.
+27. Pausa → "Impostazioni": dialog aperto con motivi `[manual, settings]`; screenshot `08-pause-settings.png`; Esc chiude il dialog e torna all'overlay di pausa manuale.
+28. "Riprendi": pausa manuale rimossa, overlay nascosto.
+29. Fullscreen dal pulsante del kit (Fullscreen API nativa attiva): `body.fullscreen-mode` presente, brand dell'header nascosto, HUD visibile, controlli del kit raggiungibili, riga controlli sopra l'HUD senza sovrapposizioni, stage 1250×507 (canvas 1248×505), canvas interamente nel viewport, nessuno scroll di pagina né overflow orizzontale; screenshot `12-fullscreen.png`.
+30. Uscita dal fullscreen: classe rimossa, header e pulsante Aiuto di nuovo visibili.
+31. Nessun errore di pagina, nessun errore di console, nessuna risposta HTTP = 400, nessuna richiesta esterna (solo `http://127.0.0.1:<porta>`).
+32. Contesto mobile 390×844 touch, tema di sistema scuro: layout HUD 2 colonne, canvas 330×437, nessun overflow; screenshot `09-mobile-start.png`.
+33. Hardening iOS: viewport `viewport-fit=cover`, meta `apple-mobile-web-app-*`, link `apple-touch-icon.png` servito (200), manifest PWA `standalone`/`landscape` con 2 icone servite (200), hint di rotazione visibile in portrait touch, canvas `touch-action: none` + `user-select: none`, `overscroll-behavior: none` su body, tap-highlight trasparente.
+34. Tocchi reali sintetizzati via CDP: tap su "Inizia la missione" avvia la partita (screenshot `10-mobile-playing.png`); trascinamento con stick sinistro → panzer spostato a destra di ~114 px; trascinamento con stick destro → 2 colpi sparati (screenshot `11-mobile-touch.png`). Pulsante Pausa alto = 44 px.
+35. Landscape 844×390 touch: HUD 6 colonne × 1 riga, help chiuso e footer nascosto, hint nascosto, stage 818×265, canvas interamente nel viewport (bottom 380/390), nessuno scroll di pagina né overflow orizzontale, pulsante Pausa ≥36 px; screenshot `13-landscape.png`.
+36. Fullscreen fallback (simulazione iPhone senza Fullscreen API: `requestFullscreen` rifiutato): classe `ag-fullscreen` + `body.fullscreen-mode` senza elemento nativo, brand nascosto, HUD, pulsante Aiuto e controlli di uscita visibili, nessuno scroll; screenshot `14-fullscreen-fallback.png`.
+37. Uscita dal fallback fullscreen: classe rimossa, chrome ripristinato.
 
-Screenshot prodotti in `artifacts/`: `01-start-1280.png`, `02-start-390.png`, `03-start-320.png`, `04-playing.png`, `05-pause.png`, `06-settings-dark.png`, `06b-settings-colorblind.png`, `07-gameover.png`, `08-pause-settings.png`, `09-mobile-start.png`, `10-mobile-playing.png`, `11-mobile-touch.png`, `12-fullscreen.png`, `13-landscape.png`, `14-fullscreen-fallback.png`.
+Screenshot prodotti in `artifacts/`: `01-start-1280.png`, `01b-help-dialog.png`, `02-start-390.png`, `03-start-320.png`, `04-playing.png`, `05-pause.png`, `06-settings-dark.png`, `06b-settings-colorblind.png`, `07-gameover.png`, `08-pause-settings.png`, `09-mobile-start.png`, `10-mobile-playing.png`, `11-mobile-touch.png`, `12-fullscreen.png`, `13-landscape.png`, `14-fullscreen-fallback.png`, `15-env-1-deserto.png`, `15-env-2-montagna.png`, `15-env-3-mare.png`, `15-env-4-bosco.png`, `15-env-5-citta.png`, `15-env-6-sci-fi.png`.
 
-Scenari preparati dall'hook di debug (solo localhost): i nemici svelati usati per verificare uccisione/punteggio e le due sequenze di game over. Movimento, mira, sparo, sonar, pausa, dialog, temi, lingua, salvataggi, retry, menu e touch passano tutti dai percorsi reali di DOM/input.
+Scenari preparati dall'hook di debug (solo localhost): i nemici svelati usati per verificare uccisione/punteggio, le due sequenze di game over e `setWave` per fotografare le sei ambientazioni. Movimento, mira, sparo, sonar, pausa, dialog, temi, lingua, salvataggi, retry, menu e touch passano tutti dai percorsi reali di DOM/input.
 
 ## 4. Limite colorblind del kit risolto lato consumer (kit non modificato)
 
@@ -103,7 +108,7 @@ Data: 2026-12-22 (UTC).
 ### Cloudflare Pages
 
 - Progetto Pages: `scoper-panzer` (account Cloudflare `291702df...`, produzione `main`), sottodominio `scoper-panzer.pages.dev`.
-- Deploy: `wrangler@4.151.3 pages deploy dist --project-name=scoper-panzer --branch=main --commit-dirty=true` → ultimo deployment `https://ad7388d4.scoper-panzer.pages.dev` (32 file totali, 1 caricato), stage `deploy` `success`.
+- Deploy: `wrangler@4.151.3 pages deploy dist --project-name=scoper-panzer --branch=main --commit-dirty=true` → ultimo deployment `https://f4829897.scoper-panzer.pages.dev` (33 file totali, 2 caricati), stage `deploy` `success`.
 - Verifica aggiuntiva sul dominio: `manifest.webmanifest` 200 `application/manifest+json`, `icon-192.png` e `icon-512.png` 200 `image/png`.
 - Dominio: `panzer.giacomel.info` collegato al progetto Pages (`status=active`, verifica `active`, validazione `active`); record DNS `CNAME panzer.giacomel.info → scoper-panzer.pages.dev`, `proxied=true`.
 - Regola firewall di zona `http_request_firewall_custom` "Block unconfigured wildcard hostnames": aggiunto `panzer.giacomel.info` all'allowlist degli host configurati (senza questa modifica il traffico su `panzer.giacomel.info` veniva bloccato con HTTP 403 "Sorry, you have been blocked").

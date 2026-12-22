@@ -73,11 +73,10 @@ async function measureLayout(target, expectedHud, expectedGuide, label) {
         return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom, width: rect.width, height: rect.height };
       });
       const hud = rects('.sp-hud-grid > .sp-stat');
-      const guide = rects('.sp-guide-grid > .sp-guide-card');
       const clipped = [...document.querySelectorAll('.sp-shell *')]
         .filter(node => node instanceof HTMLElement || node instanceof SVGElement)
         .filter(node => {
-          if (node.closest('[hidden]') || node.closest('.sp-overlay')) return false;
+          if (node.closest('[hidden]') || node.closest('.sp-overlay') || node.closest('dialog:not([open])')) return false;
           const rect = node.getBoundingClientRect();
           return rect.width > 0 && rect.height > 0 && (rect.left < -1 || rect.right > window.innerWidth + 1);
         })
@@ -92,33 +91,26 @@ async function measureLayout(target, expectedHud, expectedGuide, label) {
         clientWidth: document.documentElement.clientWidth,
         hudCount: hud.length,
         hudColumns: columns('.sp-hud-grid'),
-        guideColumns: columns('.sp-guide-grid'),
         hudWidthSpread: Math.round(spread(hud.map(rect => rect.width)) * 10) / 10,
         hudRowTops: [...new Set(hud.map(rect => Math.round(rect.top)))].length,
-        guideCount: guide.length,
-        guideWidthSpread: Math.round(spread(guide.map(rect => rect.width)) * 10) / 10,
-        guideRowTops: [...new Set(guide.map(rect => Math.round(rect.top)))].length,
         clipped,
         canvas: { left: Math.round(canvas.left), right: Math.round(canvas.right), width: Math.round(canvas.width), height: Math.round(canvas.height) },
         expected: args,
       };
     },
-    { hud: expectedHud, guide: expectedGuide, label },
+    { hud: expectedHud, label },
   );
 }
 
-function checkLayout(metrics, expectedHud, expectedGuide, label) {
+function checkLayout(metrics, expectedHud, label) {
   assert(metrics.hudCount === 6, `${label}: expected 6 HUD cells, got ${metrics.hudCount}`);
   assert(metrics.hudColumns === expectedHud, `${label}: expected ${expectedHud} HUD columns, got ${metrics.hudColumns}`);
   assert(metrics.hudWidthSpread <= 1, `${label}: HUD columns unequal (${metrics.hudWidthSpread}px spread)`);
-  assert(metrics.guideCount === 4, `${label}: expected 4 guide cards`);
-  assert(metrics.guideColumns === expectedGuide, `${label}: expected ${expectedGuide} guide columns, got ${metrics.guideColumns}`);
-  assert(metrics.guideWidthSpread <= 1, `${label}: guide columns unequal (${metrics.guideWidthSpread}px spread)`);
   assert(metrics.docWidth <= metrics.clientWidth + 1, `${label}: horizontal overflow ${metrics.docWidth} > ${metrics.clientWidth}`);
   assert(metrics.clipped.length === 0, `${label}: elements outside viewport: ${metrics.clipped.join(', ')}`);
   assert(metrics.canvas.left >= 0 && metrics.canvas.right <= metrics.clientWidth + 1, `${label}: canvas exceeds viewport`);
   report.layout.push(metrics);
-  pass(`layout ${label}`, `${metrics.viewport.width}px → HUD ${metrics.hudColumns} col × ${metrics.hudRowTops} riga/e, guide ${metrics.guideColumns} col × ${metrics.guideRowTops} riga/e, no overflow`);
+  pass(`layout ${label}`, `${metrics.viewport.width}px → HUD ${metrics.hudColumns} col × ${metrics.hudRowTops} riga/e, no overflow`);
 }
 
 async function aimPoint(worldX, worldY) {
@@ -205,19 +197,50 @@ try {
   await shot('01-start-1280.png');
 
   // ---- 2. Layout across breakpoints -------------------------------------
-  const m1280 = await measureLayout(page, 6, 4, 'desktop');
-  checkLayout(m1280, 6, 4, '1280×800');
-  assert(m1280.guideRowTops === 1, '1280: 4 guide cards in one row');
+  const m1280 = await measureLayout(page, 6, 'desktop');
+  checkLayout(m1280, 6, '1280×800');
   assert(m1280.hudRowTops === 1, '1280: 6 HUD cells in one row');
+
+  // Help dialog: the how-to-play guide opens from "Aiuto" with 4 equal cards.
+  await page.click('#btn-help');
+  await page.waitForTimeout(200);
+  const help = await page.evaluate(() => {
+    const dialog = document.getElementById('help-dialog');
+    const rect = dialog.getBoundingClientRect();
+    const cards = [...dialog.querySelectorAll('.sp-guide-card')].map(node => node.getBoundingClientRect());
+    const spread = values => Math.max(...values) - Math.min(...values);
+    return {
+      open: dialog.open,
+      modal: dialog.matches(':modal'),
+      cards: cards.length,
+      columns: getComputedStyle(dialog.querySelector('.sp-guide-grid')).gridTemplateColumns.split(' ').filter(Boolean).length,
+      cardSpread: Math.round(spread(cards.map(card => card.width)) * 10) / 10,
+      width: Math.round(rect.width),
+      height: Math.round(rect.height),
+      viewport: { width: window.innerWidth, height: window.innerHeight },
+      docWidth: document.documentElement.scrollWidth,
+      clientWidth: document.documentElement.clientWidth,
+    };
+  });
+  assert(help.open && help.modal, 'help dialog should open as a modal');
+  assert(help.cards === 4 && help.columns === 4, `help dialog should show 4 cards in 4 columns, got ${help.cards} cards / ${help.columns} columns`);
+  assert(help.cardSpread <= 1, `help cards should be equal width (${help.cardSpread}px spread)`);
+  assert(help.width <= help.viewport.width && help.height <= help.viewport.height, `help dialog must fit the viewport (${help.width}×${help.height})`);
+  assert(help.docWidth <= help.clientWidth + 1, 'help dialog must not cause horizontal overflow');
+  await shot('01b-help-dialog.png');
+  pass('help dialog', `modal open, 4 card su ${help.columns} colonne uguali, dialog ${help.width}×${help.height} nel viewport`);
+  await page.click('#help-dialog .ag-button');
+  await page.waitForTimeout(150);
+  assert(!(await page.evaluate(() => document.getElementById('help-dialog').open)), 'help dialog should close from its button');
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.waitForTimeout(120);
-  checkLayout(await measureLayout(page, 2, 1, 'mobile-390'), 2, 1, '390×844');
+  checkLayout(await measureLayout(page, 2, 'mobile-390'), 2, '390×844');
   await shot('02-start-390.png');
 
   await page.setViewportSize({ width: 320, height: 640 });
   await page.waitForTimeout(120);
-  checkLayout(await measureLayout(page, 2, 1, 'mobile-320'), 2, 1, '320×640');
+  checkLayout(await measureLayout(page, 2, 'mobile-320'), 2, '320×640');
   await shot('03-start-320.png');
 
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -228,6 +251,19 @@ try {
   let state = await waitFor(snapshot => snapshot.phase === 'playing' && snapshot.overlays.start === true, 3000, 'run start');
   assert(state.hp === 4 && state.wave === 1 && state.score === 0, 'fresh run must start at full HP, wave 1, score 0');
   pass('start run', `hp ${state.hp}/${state.maxHp}, wave ${state.wave}, remaining ${state.remaining}`);
+
+  // Help during a run pauses without the manual pause overlay, then resumes.
+  await page.click('#btn-help');
+  await page.waitForTimeout(150);
+  const helpPaused = await snapshot();
+  assert(helpPaused.reasons.includes('help'), `help should pause the lifecycle, reasons=[${helpPaused.reasons.join(',')}]`);
+  assert(helpPaused.overlays.pause === true, 'help must not show the manual pause overlay');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(200);
+  const helpResumed = await snapshot();
+  assert(!helpResumed.reasons.includes('help'), `help reason should clear on close, reasons=[${helpResumed.reasons.join(',')}]`);
+  assert(helpResumed.overlays.pause === true, 'no pause overlay after closing help');
+  pass('help pauses and resumes', `reasons while open=[help], after close=[${helpResumed.reasons.join(',')}]`);
 
   const beforeMove = await snapshot();
   await page.keyboard.down('KeyD');
@@ -275,6 +311,35 @@ try {
   assert(target, 'debug spawn should create revealed enemies');
   await shot('04-playing.png');
   pass('battlefield screenshot', `target ${target.kind}#${target.id} at ${target.distance.toFixed(0)}px, enemies=${state.enemies.length}`);
+
+  // Environment levels: waves cycle through six different settings.
+  const envIds = [];
+  const envGrounds = [];
+  for (let wave = 1; wave <= 6; wave += 1) {
+    await page.evaluate(n => window.__scoperDebug.setWave(n), wave);
+    await page.waitForTimeout(120);
+    const env = await snapshot();
+    envIds.push(env.environment);
+    const ground = await page.evaluate(() => {
+      const canvas = document.getElementById('game');
+      const ctx = canvas.getContext('2d');
+      const data = ctx.getImageData(6, canvas.height - 26, 20, 20).data;
+      let r = 0, g = 0, b = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        r += data[i];
+        g += data[i + 1];
+        b += data[i + 2];
+      }
+      const n = data.length / 4;
+      return `${Math.round(r / n)},${Math.round(g / n)},${Math.round(b / n)}`;
+    });
+    envGrounds.push(ground);
+    await shot(`15-env-${wave}-${env.environment}.png`);
+  }
+  assert(new Set(envIds).size === 6, `six distinct environments expected, got ${envIds.join(', ')}`);
+  assert(new Set(envGrounds).size >= 5, `ground colours should differ per environment, got ${envGrounds.join(' | ')}`);
+  await page.evaluate(() => window.__scoperDebug.setWave(1));
+  pass('environment levels', `ondate 1-6 → ${envIds.join(', ')} · terreni distinti ${new Set(envGrounds).size}/6`);
 
   const beforeKill = state;
   const targetId = target.id;
@@ -528,12 +593,12 @@ try {
   await page.waitForTimeout(250);
   const exited = await page.evaluate(() => ({
     bodyClass: document.body.classList.contains('fullscreen-mode'),
-    guideVisible: document.querySelector('.sp-guide').getBoundingClientRect().height > 0,
+    helpVisible: document.getElementById('btn-help').getBoundingClientRect().height > 0,
     brandVisible: document.querySelector('.sp-brand').getBoundingClientRect().height > 0,
   }));
   assert(!exited.bodyClass, 'fullscreen-mode must be removed after exit');
-  assert(exited.guideVisible && exited.brandVisible, 'header and guide must come back after exit');
-  pass('fullscreen exit restores chrome', 'header and guide visible again');
+  assert(exited.helpVisible && exited.brandVisible, 'header controls and brand must come back after exit');
+  pass('fullscreen exit restores chrome', 'header and help button visible again');
 
   // ---- 11. Fatal console/page errors & network hygiene -------------------
   assert(report.pageErrors.length === 0, `page errors: ${report.pageErrors.join(' | ')}`);
@@ -564,8 +629,8 @@ try {
   await page.waitForFunction(() => window.__scoperReady === true, undefined, { timeout: 15000 });
   const mobileStart = await snapshot();
   assert(mobileStart.phase === 'menu' && mobileStart.theme === 'dark', `mobile should boot in menu with system dark theme, got ${mobileStart.phase}/${mobileStart.theme}`);
-  const mobileMetrics = await measureLayout(page, 2, 1, 'mobile-touch');
-  checkLayout(mobileMetrics, 2, 1, '390×844 touch');
+  const mobileMetrics = await measureLayout(page, 2, 'mobile-touch');
+  checkLayout(mobileMetrics, 2, '390×844 touch');
   assert(mobileMetrics.canvas.height >= 320 && mobileMetrics.canvas.height <= 480, `mobile canvas height ${mobileMetrics.canvas.height}`);
   await shot('09-mobile-start.png');
 
@@ -672,7 +737,7 @@ try {
       viewport: { width: window.innerWidth, height: window.innerHeight },
       hudColumns: columns('.sp-hud-grid'),
       hudRows: [...new Set([...document.querySelectorAll('.sp-hud-grid > .sp-stat')].map(node => Math.round(node.getBoundingClientRect().top)))].length,
-      guide: visible('.sp-guide'),
+      helpOpen: document.getElementById('help-dialog')?.open ?? false,
       footer: visible('.sp-footer'),
       rotateHint: visible('.sp-rotate-hint'),
       stage: rect('.stage'),
@@ -685,7 +750,7 @@ try {
     };
   });
   assert(landscape.hudColumns === 6 && landscape.hudRows === 1, `landscape HUD should be 6 columns on 1 row, got ${landscape.hudColumns} col / ${landscape.hudRows} rows`);
-  assert(!landscape.guide && !landscape.footer, 'landscape phone hides the guide and the footer');
+  assert(!landscape.helpOpen && !landscape.footer, 'landscape phone keeps the help dialog closed and hides the footer');
   assert(!landscape.rotateHint, 'landscape hides the rotate hint');
   assert(landscape.stage.height >= 220, `landscape stage should be at least 220px tall, got ${landscape.stage.height}`);
   assert(landscape.canvas.bottom <= landscape.innerHeight + 1, `landscape canvas must fit without scrolling (${landscape.canvas.bottom} > ${landscape.innerHeight})`);
@@ -711,7 +776,7 @@ try {
       nativeElement: document.fullscreenElement,
       bodyClass: document.body.classList.contains('fullscreen-mode'),
       appClass: document.getElementById('app').classList.contains('ag-fullscreen'),
-      guide: visible('.sp-guide'),
+      helpButton: visible('#btn-help'),
       brand: visible('.sp-brand'),
       hud: visible('.sp-hud'),
       controls: visible('#kit-controls [data-kit-fullscreen]'),
@@ -720,7 +785,8 @@ try {
     };
   });
   assert(fallback.bodyClass && fallback.appClass && fallback.nativeElement === null, 'fallback fullscreen should be CSS-driven without a native fullscreen element');
-  assert(!fallback.guide && !fallback.brand, 'fallback fullscreen hides the guide and the brand');
+  assert(!fallback.brand, 'fallback fullscreen hides the brand');
+  assert(fallback.helpButton, 'fallback fullscreen keeps the help button reachable');
   assert(fallback.hud && fallback.controls, 'fallback fullscreen keeps the HUD and the exit controls');
   assert(fallback.scrollHeight <= fallback.innerHeight + 1, 'fallback fullscreen must not scroll');
   await shot('14-fullscreen-fallback.png');

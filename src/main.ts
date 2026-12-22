@@ -21,6 +21,7 @@ import {
 } from './sim.js';
 import { Renderer, type StickOverlay } from './renderer.js';
 import { STRINGS, difficultyLabelKey, type Language } from './strings.js';
+import { environmentForWave } from './environment.js';
 import { createProgressStore, mergeProgress, type Progress, type SaveStatus } from './save.js';
 import { GAME_ID, registerScoperProfile } from './profile.js';
 import { createScoperSettings } from './settings.js';
@@ -31,6 +32,7 @@ declare global {
     __scoperDebug?: {
       snapshot: () => Record<string, unknown>;
       spawn: (kind: EnemyKind, dx: number, dy: number, reveal?: boolean) => boolean;
+      setWave: (wave: number) => void;
     };
   }
 }
@@ -97,6 +99,8 @@ function boot(): void {
   const btnPause = must<HTMLButtonElement>('btn-pause');
   const btnPulse = must<HTMLButtonElement>('btn-pulse');
   const sonarStatus = must<HTMLElement>('sonar-status');
+  const btnHelp = must<HTMLButtonElement>('btn-help');
+  const helpDialog = must<HTMLDialogElement>('help-dialog');
 
   const initialLanguage: Language = settings.getSnapshot().language === 'en' ? 'en' : 'it';
   const i18n = new I18n(STRINGS, { language: initialLanguage, fallback: 'it' });
@@ -277,7 +281,7 @@ function boot(): void {
 
   window.addEventListener('keydown', event => {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
-    if (kit?.dialog.element.open) return;
+    if (kit?.dialog.element.open || helpDialog.open) return;
     const target = event.target instanceof Element ? event.target : null;
     const interactive = Boolean(target?.closest('input,textarea,select,button,a,[contenteditable]:not([contenteditable="false"])'));
     const manualPause = phase === 'playing' && (kit?.lifecycle.reasons.includes('manual') ?? false);
@@ -729,6 +733,25 @@ function boot(): void {
   btnPauseSettings.addEventListener('click', () => {
     kit?.open(btnPauseSettings);
   });
+  btnHelp.addEventListener('click', () => {
+    if (helpDialog.open) {
+      helpDialog.close();
+      return;
+    }
+    helpDialog.showModal();
+    kit?.lifecycle.pause('help');
+    loop.stop();
+    input.setEnabled(false);
+    clearTransientInput();
+  });
+  helpDialog.addEventListener('close', () => {
+    if (kit?.lifecycle.reasons.includes('help')) kit.lifecycle.resume('help');
+    if (phase === 'playing' && kit && !kit.lifecycle.paused) {
+      input.setEnabled(true);
+      loop.start();
+    }
+    btnHelp.focus({ preventScroll: true });
+  });
 
   const musicTimer = window.setInterval(() => {
     if (!kit || phase !== 'playing' || kit.lifecycle.paused || state.status !== 'playing') return;
@@ -758,6 +781,7 @@ function boot(): void {
         status: state.status,
         difficulty: state.difficulty,
         wave: state.wave,
+        environment: environmentForWave(state.wave).id,
         wavePhase: state.wavePhase,
         score: state.score,
         kills: state.kills,
@@ -796,6 +820,11 @@ function boot(): void {
         enemy.fireCooldown = 0.6;
         if (reveal) revealEnemy(state, enemy, 30);
         return true;
+      },
+      setWave: (wave: number) => {
+        state.wave = Math.max(1, Math.min(99, Math.floor(wave)));
+        updateHud(true);
+        renderer.render(state);
       },
     };
   }

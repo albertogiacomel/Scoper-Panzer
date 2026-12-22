@@ -18,6 +18,9 @@ Nessuna risorsa esterna, nessun tracciamento: preferenze e record restano nel br
 
 Regole:
 
+- La guida completa (tastiera, mouse, touch, gamepad, legenda) si apre dal pulsante **Aiuto**; il dialog mette in pausa la partita e si chiude con Esc o "Chiudi".
+- Ogni ondata cambia ambientazione in ciclo: **deserto, montagna, mare, bosco, città, orbita**. Il terreno, gli ostacoli (rovine, rocce, moli, alberi, edifici, pannelli neon) e il colore del settore seguono l'ambientazione, con varianti chiara e scura per i temi.
+
 - Il **faro** è un cono di luce davanti alla torretta (raggio 470, semiapertura 0,46 rad) con linea di vista: un muro nasconde il bersaglio. Un panzer colpito dalla luce resta svelato 1,5 s.
 - Il **sonar** (raccolta 5 s) rivela per 3,5 s tutti i panzer entro 500 px e distrugge i proiettili nemici entro 170 px.
 - Tre tipi di nemici: `scout` (1 HP, veloce), `panzer` (2 HP, equiliba), `corazzato` (4 HP, raffica a 3 colpi a ventaglio). Più ondate, più nemici e più corazzati.
@@ -34,14 +37,14 @@ Requisiti: Node ≥ 22.18 e npm. Per il test browser serve Microsoft Edge instal
 npm install
 npm run dev          # build + server statico su http://127.0.0.1:4173
 npm run build        # verifica kit, tsc, copia statici in dist/, controllo sintassi e budget
-npm test             # build + 33 test unitari (simulazione, salvataggi, impostazioni e server statico)
+npm test             # build + 38 test unitari (simulazione, salvataggi, impostazioni, ambientazioni e server statico)
 npm run test:browser # build + test end-to-end Edge headless con screenshot in artifacts/
 npm run test:live    # verifica il deploy pubblico https://panzer.giacomel.info/ con Edge headless
 npm run check:types  # solo tsc --noEmit
 npm run sync:kit     # ri-vendorizza il kit da ../videogames-kit (solo se il kit cambia)
 ```
 
-`npm run build` fallisce se il budget statico di `dist/` supera 600.000 byte o se `index.html` carica script/fogli di stile esterni. Il build attuale pesa circa 278 KB su 32 file.
+`npm run build` fallisce se il budget statico di `dist/` supera 600.000 byte o se `index.html` carica script/fogli di stile esterni. Il build attuale pesa circa 296 KB su 33 file.
 
 ## Mobile e iOS
 
@@ -57,6 +60,7 @@ npm run sync:kit     # ri-vendorizza il kit da ../videogames-kit (solo se il kit
 | File | Ruolo |
 | --- | --- |
 | `src/sim.ts` | Simulazione pura e deterministica (nessun DOM, nessun timer): `createGame`, `stepGame`, `spawnEnemy`, `revealEnemy`, `drainEvents`, RNG mulberry32 nello stato. Mondo 1600×1000, vista logica 960×600, passo fisso 60 Hz. |
+| `src/environment.ts` | Sei ambientazioni (deserto, montagna, mare, bosco, città, orbita) con palette chiara/scura, selezione per ondata e hash deterministico per le texture. Dati puri, nessun DOM. |
 | `src/renderer.ts` | Canvas 2D con letterbox uniforme (nessuna deformazione tra desktop e mobile), palette letta dalle variabili CSS `--sp-*`, particelle, anelli sonar, scie, scosse e flash (ridotti con `motion=reduced`). |
 | `src/save.ts` | Progressi su `VersionedStore` del kit (`bestScore`, `bestWave`, `runs`), con validazione, migrazione legacy e protezione dalle versioni future. |
 | `src/settings.ts` | Store impostazioni consumer su `VersionedStore`/profilo kit: stesse chiavi e migrazioni, tema `colorblind` incluso e persistito. |
@@ -100,7 +104,7 @@ L'esito dell'ultima esecuzione (build, test unitari, test browser, misure di lay
 ## Limiti dichiarati
 
 - Gamepad: il ramo di input è implementato secondo lo standard mapping, ma non esiste un test automatico con un pad fisico (UNVERIFIED).
-- Schermo intero: pulsante del kit; in fullscreen il brand dell'header e la sezione "Come si gioca" escono dal layout, la mappa occupa il viewport e i controlli del kit (impostazioni, audio, esci) restano raggiungibili. Verificato in Edge headless con Fullscreen API nativa (`12-fullscreen.png`); il fallback CSS usato quando la Fullscreen API è negata non è testato su hardware reale (UNVERIFIED).
+- Schermo intero: pulsante del kit; in fullscreen il brand dell'header esce dal layout, la mappa occupa il viewport e i controlli del kit (impostazioni, audio, esci) restano raggiungibili. La guida si apre dal pulsante Aiuto in un dialog modale. Verificato in Edge headless con Fullscreen API nativa (`12-fullscreen.png`); il fallback CSS usato quando la Fullscreen API è negata non è testato su hardware reale (UNVERIFIED).
 - Audio: i suoni sono sintetizzati via Web Audio dal kit e sbloccati al primo gesto; l'output udibile non è verificabile in headless (UNVERIFIED).
 - Touch: verificato con eventi touch sintetizzati via CDP in Edge headless, non su dispositivo fisico.
 - iOS/Edge su iPhone: layout landscape, safe-area, metadati e fallback fullscreen verificati in emulazione Edge headless (con `requestFullscreen` rifiutato simulato); non su iPhone/iPad reale → UNVERIFIED.
