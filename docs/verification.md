@@ -8,13 +8,13 @@ Comando: `npm run build` (equivale a `node scripts/build.js`).
 
 ```
 PASS videogames-kit 0.3.0: 17 files verified (66682 bytes), source 5b7b3285fe33
-Build verified: 32 static files, 227559 bytes (11 app files), budget 600000 bytes
-  dist entrypoint: dist/index.html · sha256 bd7058204512f7d6
+Build verified: 32 static files, 227983 bytes (11 app files), budget 600000 bytes
+  dist entrypoint: dist/index.html · sha256 4c0478945f37113a
 ```
 
 - Il manifest vendorizzato (`vendor/videogames-kit/manifest.json`) corrisponde al commit `5b7b3285fe33108cfac38b8229b72ac12cba9f21` con `dirty: false`; ogni build esegue `node scripts/vendor-kit.js --check` e fallisce su hash, versione o file non gestiti.
 - `tsc -p tsconfig.json` in modalità strict con `noUncheckedIndexedAccess`, `NodeNext`, output `dist/js/`; ogni file `.js` di `dist/` passa `node --check`.
-- Budget statico: 227.559 byte su 600.000 (37,9%). `index.html` non carica risorse http(s) esterne; il controllo fallisce in caso contrario.
+- Budget statico: 227.983 byte su 600.000 (38,0%). `index.html` non carica risorse http(s) esterne; il controllo fallisce in caso contrario.
 - Ottimizzazione: `build.js` legge i file e verifica `node --check` in parallelo (pool limitato a 8 worker) invece che in sequenza; l'output è identico (stesso conteggio byte e sha256).
 - Nessun file del kit è stato modificato: il limite `colorblind` dello `SettingsStore` del kit è risolto lato consumer in `src/settings.ts` (vedi punto 4).
 
@@ -103,7 +103,7 @@ Data: 2026-12-22 (UTC).
 ### Cloudflare Pages
 
 - Progetto Pages: `scoper-panzer` (account Cloudflare `291702df...`, produzione `main`), sottodominio `scoper-panzer.pages.dev`.
-- Deploy: `wrangler@4.151.3 pages deploy dist --project-name=scoper-panzer --branch=main --commit-dirty=true` → ultimo deployment `https://17fff754.scoper-panzer.pages.dev` (32 file totali, 2 caricati), stage `deploy` `success`.
+- Deploy: `wrangler@4.151.3 pages deploy dist --project-name=scoper-panzer --branch=main --commit-dirty=true` → ultimo deployment `https://d3580b71.scoper-panzer.pages.dev` (32 file totali, 1 caricato), stage `deploy` `success`.
 - Verifica aggiuntiva sul dominio: `manifest.webmanifest` 200 `application/manifest+json`, `icon-192.png` e `icon-512.png` 200 `image/png`.
 - Dominio: `panzer.giacomel.info` collegato al progetto Pages (`status=active`, verifica `active`, validazione `active`); record DNS `CNAME panzer.giacomel.info → scoper-panzer.pages.dev`, `proxied=true`.
 - Regola firewall di zona `http_request_firewall_custom` "Block unconfigured wildcard hostnames": aggiunto `panzer.giacomel.info` all'allowlist degli host configurati (senza questa modifica il traffico su `panzer.giacomel.info` veniva bloccato con HTTP 403 "Sorry, you have been blocked").

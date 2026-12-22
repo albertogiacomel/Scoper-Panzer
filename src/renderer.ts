@@ -792,22 +792,31 @@ export class Renderer {
 
   private drawScreenEffects(ctx: CanvasRenderingContext2D): void {
     const { palette } = this;
-    const vignette = ctx.createRadialGradient(VIEW_W / 2, VIEW_H / 2, VIEW_H * 0.42, VIEW_W / 2, VIEW_H / 2, VIEW_W * 0.68);
+    // The canvas can be larger than the 960×600 logical view (fullscreen, phone
+    // landscape, tall mobile box): screen effects must cover the real canvas and be
+    // centred on it, otherwise their rectangular edges show around the player.
+    const width = this.canvas.width;
+    const height = this.canvas.height;
+    const cx = width / 2;
+    const cy = height / 2;
+    const short = Math.min(width, height);
+    const long = Math.max(width, height);
+    const vignette = ctx.createRadialGradient(cx, cy, short * 0.42, cx, cy, long * 0.68);
     vignette.addColorStop(0, withAlpha(palette.shadow, 0));
     vignette.addColorStop(1, withAlpha(palette.shadow, 0.42));
     ctx.fillStyle = vignette;
-    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+    ctx.fillRect(0, 0, width, height);
 
     if (this.damageFlash > 0.01) {
-      const gradient = ctx.createRadialGradient(VIEW_W / 2, VIEW_H / 2, VIEW_H * 0.25, VIEW_W / 2, VIEW_H / 2, VIEW_W * 0.7);
+      const gradient = ctx.createRadialGradient(cx, cy, short * 0.25, cx, cy, long * 0.7);
       gradient.addColorStop(0, withAlpha(palette.danger, 0));
       gradient.addColorStop(1, withAlpha(palette.danger, this.damageFlash * 0.5));
       ctx.fillStyle = gradient;
-      ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+      ctx.fillRect(0, 0, width, height);
     }
     if (this.lightFlash > 0.01) {
       ctx.fillStyle = withAlpha(palette.light, this.lightFlash * 0.22);
-      ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+      ctx.fillRect(0, 0, width, height);
     }
   }
 
