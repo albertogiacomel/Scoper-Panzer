@@ -958,6 +958,7 @@ export class Renderer {
     for (const obstacle of obstacles) {
       const seed = hash2(obstacle.x, obstacle.y, 11);
       const variant = Math.floor(seed * 3);
+      this.obstacleFootprint(ctx, obstacle);
       switch (this.environment.id) {
         case 'bosco':
           if (variant === 1) this.drawPineObstacle(ctx, obstacle, seed);
@@ -1002,9 +1003,19 @@ export class Renderer {
     }
   }
 
+  /** Base plate that keeps the blocking rectangle readable under the decorative art. */
+  private obstacleFootprint(ctx: CanvasRenderingContext2D, { x, y, w, h }: Obstacle): void {
+    ctx.fillStyle = withAlpha(this.palette.shadow, 0.14);
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, 8);
+    ctx.fill();
+    ctx.strokeStyle = withAlpha(this.surface.wallEdge, 0.28);
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+
   /** Soft drop shadow shared by every obstacle silhouette. */
-  private obstacleShadow(ctx: CanvasRenderingContext2D, { x, y, w, h }: Obstacle, radius: number): void {
-    // Soft contact shadow plus the crisp offset shadow.
+  private obstacleShadow(ctx: CanvasRenderingContext2D, { x, y, w, h }: Obstacle, radius: number): void {    // Soft contact shadow plus the crisp offset shadow.
     ctx.fillStyle = withAlpha(this.palette.shadow, 0.22);
     ctx.beginPath();
     ctx.ellipse(x + w / 2 + 2, y + h * 0.92, w * 0.62, Math.max(6, h * 0.2), 0, 0, Math.PI * 2);
@@ -1163,12 +1174,14 @@ export class Renderer {
       ctx.lineTo(bx + 1, cy + h / 2 - 4);
       ctx.stroke();
     }
-    // Canopy.
-    for (let i = 0; i < 3; i += 1) {
-      const ox = (i - 1) * r * 0.42;
-      const oy = i === 1 ? -r * 0.28 : r * 0.05;
-      const radius = r * (0.55 + hash2(i, seed, 5) * 0.18);
-      ctx.fillStyle = i === 1 ? surface.wall : withAlpha(surface.wall, 0.9);
+    // Canopy blobs spread across the full width of the collision box.
+    const canopy = Math.min(w, h) * 0.34;
+    const blobs = Math.max(3, Math.min(6, Math.round(w / (canopy * 1.3))));
+    for (let i = 0; i < blobs; i += 1) {
+      const ox = blobs === 1 ? 0 : (i / (blobs - 1) - 0.5) * (w - canopy * 1.4);
+      const oy = (hash2(i, seed, 5) - 0.5) * h * 0.18;
+      const radius = canopy * (0.75 + hash2(i, seed, 6) * 0.35);
+      ctx.fillStyle = i % 2 === 0 ? surface.wall : withAlpha(surface.wall, 0.9);
       ctx.beginPath();
       ctx.arc(cx + ox, cy + oy - r * 0.2, radius, 0, Math.PI * 2);
       ctx.fill();
@@ -1414,6 +1427,14 @@ export class Renderer {
       ctx.fillStyle = withAlpha(surface.wallEdge, 0.4);
       ctx.fillRect(cx - width / 2 + hash2(i, seed, 8) * width, topY + hash2(i, seed, 9) * (h - 20), 3, 2.5);
     }
+    // Rubble spans the full collision width.
+    for (let i = 0; i < 5; i += 1) {
+      const rx = x + 6 + hash2(i, seed, 31) * (w - 12);
+      ctx.fillStyle = withAlpha(surface.wall, 0.85);
+      ctx.beginPath();
+      ctx.roundRect(rx - 4, y + h - 8 - hash2(i, seed, 32) * 4, 8 + hash2(i, seed, 33) * 6, 5, 2);
+      ctx.fill();
+    }
   }
 
   /** Mountain variant: boulder cluster. */
@@ -1510,8 +1531,8 @@ export class Renderer {
     for (let p = 0; p < points; p += 1) {
       const angle = (Math.PI * 2 * p) / points;
       const jitter = 0.7 + hash2(p, seed, 17) * 0.3;
-      const px = cx + Math.cos(angle) * w * 0.36 * jitter;
-      const py = cy - h * 0.05 + Math.sin(angle) * h * 0.3 * jitter;
+      const px = cx + Math.cos(angle) * w * 0.44 * jitter;
+      const py = cy - h * 0.05 + Math.sin(angle) * h * 0.34 * jitter;
       if (p === 0) ctx.moveTo(px, py);
       else ctx.lineTo(px, py);
     }
@@ -1547,6 +1568,12 @@ export class Renderer {
       ctx.lineWidth = 1;
       ctx.stroke();
     }
+    // Water ring keeps the raft inside its collision area.
+    ctx.strokeStyle = withAlpha(palette.light, 0.35);
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.ellipse(cx, y + h * 0.62, w * 0.5, h * 0.34, 0, 0, Math.PI * 2);
+    ctx.stroke();
     // Mast and flag.
     ctx.strokeStyle = withAlpha(palette.ink, 0.8);
     ctx.lineWidth = 3;
