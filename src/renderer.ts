@@ -49,6 +49,7 @@ export interface Palette {
 }
 
 const TILE_SIZE = 512;
+const TILE_VARIANTS = 2;
 
 const FALLBACK: Palette = {
   ground: '#e8dcc3',
@@ -452,7 +453,7 @@ export class Renderer {
     const { palette, surface, environment } = this;
     this.drawGroundBase(ctx, environment, surface);
     this.drawAmbientMotion(ctx, environment, surface);
-    ctx.strokeStyle = withAlpha(surface.grid, 0.35);
+    ctx.strokeStyle = withAlpha(surface.grid, 0.22);
     ctx.lineWidth = 1;
     ctx.beginPath();
     for (let x = 0; x <= WORLD_W; x += 80) {
@@ -518,10 +519,8 @@ export class Renderer {
     void state;
   }
 
-  /** Deterministic per-environment ground decorations, culled to the visible world rect. */
   /** Tiles the cached procedural ground texture over the visible world. */
   private drawGroundBase(ctx: CanvasRenderingContext2D, environment: Environment, surface: EnvironmentSurface): void {
-    const tile = this.groundTile(environment, surface);
     const halfW = VIEW_W / 2;
     const halfH = VIEW_H / 2;
     const left = Math.max(0, this.camX - halfW - TILE_SIZE);
@@ -530,23 +529,27 @@ export class Renderer {
     const bottom = Math.min(WORLD_H, this.camY + halfH + TILE_SIZE);
     for (let tx = Math.floor(left / TILE_SIZE) * TILE_SIZE; tx < right; tx += TILE_SIZE) {
       for (let ty = Math.floor(top / TILE_SIZE) * TILE_SIZE; ty < bottom; ty += TILE_SIZE) {
-        ctx.drawImage(tile, tx, ty);
+        // Several variants per environment break the visible repetition.
+        const variant = Math.floor(hash2(tx / TILE_SIZE, ty / TILE_SIZE, 5) * TILE_VARIANTS);
+        ctx.drawImage(this.groundTile(environment, surface, variant), tx, ty);
       }
     }
   }
 
   /**
    * Procedural ground texture generated at runtime on first use and cached per
-   * environment (cleared when the theme flips). Real-time generation, one-time cost.
+   * environment/variant (cleared when the theme flips). Real-time generation, one-time cost.
    */
-  private groundTile(environment: Environment, surface: EnvironmentSurface): HTMLCanvasElement {
+  private groundTile(environment: Environment, surface: EnvironmentSurface, variant: number): HTMLCanvasElement {
     const dark = this.canvas.ownerDocument.documentElement.classList.contains('dark');
     if (dark !== this.tileDark) {
       this.tileDark = dark;
       this.textureCache.clear();
     }
-    const cached = this.textureCache.get(environment.id);
+    const key = `${environment.id}:${variant}`;
+    const cached = this.textureCache.get(key);
     if (cached) return cached;
+    const vseed = variant * 977;
     const document = this.canvas.ownerDocument;
     const tile = document.createElement('canvas');
     tile.width = TILE_SIZE;
@@ -556,12 +559,22 @@ export class Renderer {
     const started = performance.now();
     tctx.fillStyle = surface.ground;
     tctx.fillRect(0, 0, TILE_SIZE, TILE_SIZE);
-    this.paintNoiseField(tctx, surface);
+    this.paintNoiseField(tctx, surface, 13 + vseed);
+    // Large-scale landmarks, wrapped across the tile edges.
+    const landmarkLayer = document.createElement('canvas');
+    landmarkLayer.width = TILE_SIZE;
+    landmarkLayer.height = TILE_SIZE;
+    const lctx = landmarkLayer.getContext('2d');
+    if (!lctx) throw new Error('Canvas 2D non disponibile per i landmark del terreno');
+    this.paintLandmarks(lctx, environment, surface, vseed);
+    for (const dx of [-TILE_SIZE, 0, TILE_SIZE]) {
+      for (const dy of [-TILE_SIZE, 0, TILE_SIZE]) tctx.drawImage(landmarkLayer, dx, dy);
+    }
     // Soft tone patches.
     for (let gx = 0; gx < TILE_SIZE; gx += 210) {
       for (let gy = 0; gy < TILE_SIZE; gy += 210) {
-        const h = hash2(gx, gy, 21);
-        const k = hash2(gx, gy, 22);
+        const h = hash2(gx, gy, 21 + vseed);
+        const k = hash2(gx, gy, 22 + vseed);
         if (h < 0.45) continue;
         const x = gx + k * 120;
         const y = gy + h * 120;
@@ -578,8 +591,8 @@ export class Renderer {
     // Environment-specific detail marks.
     for (let gx = 0; gx <= TILE_SIZE; gx += 64) {
       for (let gy = 0; gy <= TILE_SIZE; gy += 64) {
-        const h = hash2(gx, gy, 1);
-        const k = hash2(gx, gy, 2);
+        const h = hash2(gx, gy, 1 + vseed);
+        const k = hash2(gx, gy, 2 + vseed);
         const x = gx + h * 64;
         const y = gy + k * 64;
         switch (environment.id) {
@@ -728,12 +741,12 @@ export class Renderer {
       }
     }
     this.textureMs = performance.now() - started;
-    this.textureCache.set(environment.id, tile);
+    this.textureCache.set(key, tile);
     return tile;
   }
 
   /** Organic multi-octave noise field: the base of every arena texture. */
-  private paintNoiseField(target: CanvasRenderingContext2D, surface: EnvironmentSurface): void {
+  private paintNoiseField(target: CanvasRenderingContext2D, surface: EnvironmentSurface, seed: number): void {
     const field = 160;
     const document = this.canvas.ownerDocument;
     const layer = document.createElement('canvas');
@@ -747,7 +760,7 @@ export class Renderer {
     const deep = parseColor(surface.wall) ?? [128, 128, 128];
     for (let py = 0; py < field; py += 1) {
       for (let px = 0; px < field; px += 1) {
-        const n = fbm(13, (px / field) * 6, (py / field) * 6);
+        const n = fbm(seed, (px / field) * 6, (py / field) * 6);
         const t = Math.min(1, Math.max(0, (n - 0.38) * 1.9));
         const d = Math.min(1, Math.max(0, (n - 0.66) * 1.6)) * 0.35;
         const index = (py * field + px) * 4;
@@ -763,6 +776,85 @@ export class Renderer {
     lctx.putImageData(image, 0, 0);
     target.imageSmoothingEnabled = true;
     target.drawImage(layer, 0, 0, TILE_SIZE, TILE_SIZE);
+  }
+
+  /** Large low-contrast landmarks per environment, composited wrapped by the caller. */
+  private paintLandmarks(ctx: CanvasRenderingContext2D, environment: Environment, surface: EnvironmentSurface, seed: number): void {
+    for (let i = 0; i < 4; i += 1) {
+      const x = hash2(i, seed, 61) * TILE_SIZE;
+      const y = hash2(i, seed, 62) * TILE_SIZE;
+      const size = 70 + hash2(i, seed, 63) * 130;
+      switch (environment.id) {
+        case 'deserto': {
+          const band = ctx.createRadialGradient(x, y, 0, x, y, size);
+          band.addColorStop(0, withAlpha(surface.groundAlt, 0.55));
+          band.addColorStop(1, withAlpha(surface.groundAlt, 0));
+          ctx.fillStyle = band;
+          ctx.beginPath();
+          ctx.ellipse(x, y, size * 1.4, size * 0.6, hash2(i, seed, 64) * Math.PI, 0, Math.PI * 2);
+          ctx.fill();
+          break;
+        }
+        case 'montagna': {
+          ctx.strokeStyle = withAlpha(surface.wallEdge, 0.14);
+          ctx.lineWidth = 2 + hash2(i, seed, 65) * 3;
+          ctx.beginPath();
+          ctx.moveTo(x - size, y);
+          ctx.quadraticCurveTo(x, y - size * 0.25, x + size, y + size * 0.1);
+          ctx.stroke();
+          break;
+        }
+        case 'mare': {
+          const bank = ctx.createRadialGradient(x, y, 0, x, y, size);
+          bank.addColorStop(0, withAlpha(surface.grid, 0.3));
+          bank.addColorStop(1, withAlpha(surface.grid, 0));
+          ctx.fillStyle = bank;
+          ctx.beginPath();
+          ctx.arc(x, y, size, 0, Math.PI * 2);
+          ctx.fill();
+          break;
+        }
+        case 'bosco': {
+          const clearing = ctx.createRadialGradient(x, y, 0, x, y, size);
+          clearing.addColorStop(0, withAlpha(surface.groundAlt, 0.5));
+          clearing.addColorStop(1, withAlpha(surface.groundAlt, 0));
+          ctx.fillStyle = clearing;
+          ctx.beginPath();
+          ctx.arc(x, y, size, 0, Math.PI * 2);
+          ctx.fill();
+          break;
+        }
+        case 'citta': {
+          ctx.strokeStyle = withAlpha(surface.wallEdge, 0.16);
+          ctx.lineWidth = 10 + hash2(i, seed, 66) * 16;
+          ctx.beginPath();
+          ctx.moveTo(x - size, y);
+          ctx.lineTo(x + size, y);
+          ctx.stroke();
+          ctx.strokeStyle = withAlpha(surface.accent, 0.22);
+          ctx.setLineDash([14, 12]);
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(x - size, y);
+          ctx.lineTo(x + size, y);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          break;
+        }
+        case 'sci-fi': {
+          const pool = ctx.createRadialGradient(x, y, 0, x, y, size);
+          pool.addColorStop(0, withAlpha(surface.accent, 0.22));
+          pool.addColorStop(1, withAlpha(surface.accent, 0));
+          ctx.fillStyle = pool;
+          ctx.beginPath();
+          ctx.arc(x, y, size, 0, Math.PI * 2);
+          ctx.fill();
+          break;
+        }
+        default:
+          break;
+      }
+    }
   }
 
   /** Animated layer on top of the cached texture: motes drifting per environment. */
@@ -885,6 +977,15 @@ export class Renderer {
           this.drawRuinObstacle(ctx, obstacle, seed);
           break;
       }
+      // Ground integration: debris around the base so props sit in the terrain.
+      for (let i = 0; i < 6; i += 1) {
+        const px = obstacle.x + hash2(i, seed, 51) * obstacle.w;
+        const py = obstacle.y + obstacle.h + 1 + hash2(i, seed, 52) * 5;
+        ctx.fillStyle = withAlpha(this.surface.wallEdge, 0.3);
+        ctx.beginPath();
+        ctx.arc(px, py, 1 + hash2(i, seed, 53) * 1.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
   }
 
@@ -899,6 +1000,23 @@ export class Renderer {
     ctx.beginPath();
     ctx.roundRect(x + 4, y + 7, w, h, radius);
     ctx.fill();
+  }
+
+  /** Top-left lit edge and bottom-right shaded edge give every block volume. */
+  private obstacleBevel(ctx: CanvasRenderingContext2D, { x, y, w, h }: Obstacle): void {
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = withAlpha(this.palette.light, 0.35);
+    ctx.beginPath();
+    ctx.moveTo(x + 5, y + h - 5);
+    ctx.lineTo(x + 5, y + 5);
+    ctx.lineTo(x + w - 5, y + 5);
+    ctx.stroke();
+    ctx.strokeStyle = withAlpha(this.palette.ink, 0.28);
+    ctx.beginPath();
+    ctx.moveTo(x + w - 5, y + 5);
+    ctx.lineTo(x + w - 5, y + h - 5);
+    ctx.lineTo(x + 5, y + h - 5);
+    ctx.stroke();
   }
 
   /** Desert: sand-worn stone ruin. */
@@ -948,6 +1066,7 @@ export class Renderer {
       ctx.lineTo(cx + 3, cy + 11);
       ctx.stroke();
     }
+    this.obstacleBevel(ctx, obstacle);
   }
 
   /** Mountain: jagged boulder with a snow cap. */
@@ -1103,6 +1222,7 @@ export class Renderer {
       ctx.fillStyle = withAlpha(surface.wallEdge, 0.85);
       ctx.fillRect(x + w / 2 - 6, y + h - 16, 12, 14);
     }
+    this.obstacleBevel(ctx, obstacle);
   }
 
   /** Sea: weathered dock platform over the water. */
@@ -1155,6 +1275,7 @@ export class Renderer {
     ctx.moveTo(x + 2, y + h + 3);
     ctx.quadraticCurveTo(x + w / 2, y + h + 6 + seed * 4, x + w - 2, y + h + 3);
     ctx.stroke();
+    this.obstacleBevel(ctx, obstacle);
   }
 
   /** Sci-fi: dark slab with a glowing neon frame. */
@@ -1196,6 +1317,7 @@ export class Renderer {
     ctx.beginPath();
     ctx.arc(x + w / 2, y + h / 2, 5 + pulse * 2, 0, Math.PI * 2);
     ctx.stroke();
+    this.obstacleBevel(ctx, obstacle);
   }
 
   private drawPickups(ctx: CanvasRenderingContext2D, state: GameState): void {
