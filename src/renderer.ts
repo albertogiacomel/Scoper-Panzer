@@ -435,6 +435,25 @@ export class Renderer {
     ctx.setLineDash([18, 12]);
     ctx.strokeRect(14, 14, WORLD_W - 28, WORLD_H - 28);
     ctx.setLineDash([]);
+
+    // Corner brackets frame the arena.
+    ctx.strokeStyle = withAlpha(palette.accent, 0.55);
+    ctx.lineWidth = 3;
+    const corner = 34;
+    const corners: Array<[number, number, number, number]> = [
+      [28, 28, 1, 1],
+      [WORLD_W - 28, 28, -1, 1],
+      [28, WORLD_H - 28, 1, -1],
+      [WORLD_W - 28, WORLD_H - 28, -1, -1],
+    ];
+    for (const [cx, cy, sx, sy] of corners) {
+      ctx.beginPath();
+      ctx.moveTo(cx + sx * corner, cy);
+      ctx.lineTo(cx, cy);
+      ctx.lineTo(cx, cy + sy * corner);
+      ctx.stroke();
+    }
+
     ctx.fillStyle = withAlpha(palette.muted, 0.5);
     ctx.font = '700 26px ui-sans-serif, system-ui, sans-serif';
     ctx.textAlign = 'center';
@@ -508,6 +527,13 @@ export class Renderer {
       const color = pickup.kind === 'heal' ? palette.good : pickup.kind === 'flare' ? palette.accent : palette.bullet;
       const fade = pickup.life < 3 ? 0.45 + 0.4 * Math.sin(this.time * 14) : 1;
       ctx.globalAlpha = Math.max(0.3, fade);
+      const halo = ctx.createRadialGradient(x, y, 6, x, y, 30);
+      halo.addColorStop(0, withAlpha(color, 0.24));
+      halo.addColorStop(1, withAlpha(color, 0));
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(x, y, 30, 0, Math.PI * 2);
+      ctx.fill();
       ctx.strokeStyle = withAlpha(color, 0.4);
       ctx.lineWidth = 2;
       ctx.beginPath();
@@ -571,6 +597,7 @@ export class Renderer {
     ctx.moveTo(player.x, player.y);
     ctx.arc(player.x, player.y, SPOT_RANGE, angle - half, angle + half);
     ctx.closePath();
+    ctx.globalCompositeOperation = 'lighter';
     ctx.fillStyle = gradient;
     ctx.fill();
     ctx.restore();
@@ -588,10 +615,13 @@ export class Renderer {
     const glow = ctx.createRadialGradient(player.x, player.y, 4, player.x, player.y, 74);
     glow.addColorStop(0, withAlpha(palette.light, 0.3));
     glow.addColorStop(1, withAlpha(palette.light, 0));
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
     ctx.fillStyle = glow;
     ctx.beginPath();
     ctx.arc(player.x, player.y, 74, 0, Math.PI * 2);
     ctx.fill();
+    ctx.restore();
   }
 
   private drawHiddenEnemies(ctx: CanvasRenderingContext2D, state: GameState): void {
@@ -628,28 +658,44 @@ export class Renderer {
     turretAngle: number,
     color: string,
     alpha = 1,
+    variant: 'player' | EnemyKind = 'panzer',
   ): void {
     const { palette } = this;
+    const scout = variant === 'scout';
+    const heavy = variant === 'corazzato';
     ctx.save();
     ctx.translate(x, y);
     ctx.globalAlpha = alpha;
-    // shadow
-    ctx.fillStyle = withAlpha(palette.shadow, 0.55);
+    // Soft two-layer shadow.
+    ctx.fillStyle = withAlpha(palette.shadow, 0.3);
     ctx.beginPath();
-    ctx.ellipse(3, 6, radius * 1.2, radius * 1.05, 0, 0, Math.PI * 2);
+    ctx.ellipse(2, 5, radius * 1.4, radius * 1.15, 0, 0, Math.PI * 2);
     ctx.fill();
-    // tracks
+    ctx.fillStyle = withAlpha(palette.shadow, 0.45);
+    ctx.beginPath();
+    ctx.ellipse(2, 4, radius * 1.05, radius * 0.9, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // tracks with tread ticks
     ctx.save();
     ctx.rotate(bodyAngle);
-    ctx.fillStyle = withAlpha(palette.ink, 0.85);
-    ctx.beginPath();
-    ctx.roundRect(-radius * 1.05, -radius * 0.92, radius * 2.1, radius * 0.36, radius * 0.16);
-    ctx.roundRect(-radius * 1.05, radius * 0.56, radius * 2.1, radius * 0.36, radius * 0.16);
-    ctx.fill();
+    for (const side of [-1, 1] as const) {
+      const top = side < 0 ? -radius * 1.0 : radius * 0.52;
+      const height = radius * (heavy ? 0.52 : 0.42);
+      ctx.fillStyle = withAlpha(palette.ink, 0.9);
+      ctx.beginPath();
+      ctx.roundRect(-radius * 1.06, top, radius * 2.12, height, height * 0.45);
+      ctx.fill();
+      ctx.fillStyle = withAlpha(palette.light, 0.14);
+      for (let i = -2; i <= 2; i += 1) {
+        ctx.fillRect(i * radius * 0.34 - radius * 0.04, top + height * 0.22, radius * 0.08, height * 0.56);
+      }
+    }
     // hull
+    const hullW = radius * (heavy ? 2.0 : 1.84);
+    const hullH = radius * (heavy ? 1.42 : 1.24);
     ctx.fillStyle = color;
     ctx.beginPath();
-    ctx.roundRect(-radius * 0.92, -radius * 0.62, radius * 1.84, radius * 1.24, radius * 0.3);
+    ctx.roundRect(-hullW / 2, -hullH / 2, hullW, hullH, radius * 0.3);
     ctx.fill();
     ctx.strokeStyle = withAlpha(palette.ink, 0.85);
     ctx.lineWidth = 1.8;
@@ -658,17 +704,36 @@ export class Renderer {
     ctx.beginPath();
     ctx.roundRect(-radius * 0.72, -radius * 0.48, radius * 1.44, radius * 0.24, radius * 0.12);
     ctx.fill();
+    if (heavy) {
+      // Armour plate outline marks the heavy panzer.
+      ctx.strokeStyle = withAlpha(palette.ink, 0.45);
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.roundRect(-hullW / 2 + radius * 0.2, -hullH / 2 + radius * 0.2, hullW - radius * 0.4, hullH - radius * 0.4, radius * 0.22);
+      ctx.stroke();
+    }
     ctx.restore();
     // turret
     ctx.save();
     ctx.rotate(turretAngle);
+    const barrelLength = radius * (scout ? 1.3 : heavy ? 1.85 : 1.55);
+    const barrelWidth = radius * (heavy ? 0.46 : 0.4);
     ctx.fillStyle = withAlpha(palette.ink, 0.92);
     ctx.beginPath();
-    ctx.roundRect(0, -radius * 0.2, radius * 1.55, radius * 0.4, radius * 0.14);
+    ctx.roundRect(0, -barrelWidth / 2, barrelLength, barrelWidth, barrelWidth * 0.35);
     ctx.fill();
-    ctx.fillStyle = withAlpha(palette.light, 0.35);
+    if (heavy) {
+      // Twin side barrels on the heavy panzer.
+      for (const side of [-1, 1] as const) {
+        ctx.beginPath();
+        ctx.roundRect(0, side * barrelWidth * 1.05 - barrelWidth * 0.22, barrelLength * 0.88, barrelWidth * 0.44, barrelWidth * 0.2);
+        ctx.fill();
+      }
+    }
+    // Muzzle highlight.
+    ctx.fillStyle = withAlpha(palette.light, 0.6);
     ctx.beginPath();
-    ctx.roundRect(radius * 0.9, -radius * 0.12, radius * 0.62, radius * 0.24, radius * 0.08);
+    ctx.roundRect(barrelLength - radius * 0.16, -barrelWidth * 0.16, radius * 0.16, barrelWidth * 0.32, radius * 0.07);
     ctx.fill();
     ctx.beginPath();
     ctx.arc(0, 0, radius * 0.56, 0, Math.PI * 2);
@@ -688,7 +753,7 @@ export class Renderer {
   private drawEnemy(ctx: CanvasRenderingContext2D, enemy: Enemy): void {
     const { palette } = this;
     const color = palette[KIND_COLOR[enemy.kind]];
-    this.drawTank(ctx, enemy.x, enemy.y, enemy.radius, enemy.angle, enemy.angle, color);
+    this.drawTank(ctx, enemy.x, enemy.y, enemy.radius, enemy.angle, enemy.angle, color, 1, enemy.kind);
     if (enemy.hitFlash > 0) {
       ctx.fillStyle = withAlpha(palette.light, Math.min(0.8, enemy.hitFlash * 5));
       ctx.beginPath();
@@ -725,7 +790,7 @@ export class Renderer {
       ctx.arc(player.x, player.y, player.radius + 11, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, ready));
       ctx.stroke();
     }
-    this.drawTank(ctx, player.x, player.y, player.radius, player.bodyAngle, player.turretAngle, palette.player, blink);
+    this.drawTank(ctx, player.x, player.y, player.radius, player.bodyAngle, player.turretAngle, palette.player, blink, 'player');
     // White outline ring keeps the player findable on any ground.
     ctx.strokeStyle = withAlpha(palette.light, 0.5);
     ctx.lineWidth = 1.5;
@@ -738,6 +803,10 @@ export class Renderer {
     const { palette } = this;
     for (const bullet of state.bullets) {
       if (bullet.from === 'player') {
+        ctx.fillStyle = withAlpha(palette.bullet, 0.16);
+        ctx.beginPath();
+        ctx.arc(bullet.x, bullet.y, 10, 0, Math.PI * 2);
+        ctx.fill();
         ctx.strokeStyle = withAlpha(palette.bullet, 0.55);
         ctx.lineWidth = 5;
         ctx.lineCap = 'round';
@@ -757,6 +826,11 @@ export class Renderer {
         ctx.beginPath();
         ctx.arc(bullet.x, bullet.y, 9, 0, Math.PI * 2);
         ctx.fill();
+        ctx.strokeStyle = withAlpha(palette.ebullet, 0.3 + 0.15 * Math.sin(this.time * 12));
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(bullet.x, bullet.y, 11.5, 0, Math.PI * 2);
+        ctx.stroke();
         ctx.fillStyle = palette.ebullet;
         ctx.beginPath();
         ctx.arc(bullet.x, bullet.y, 5, 0, Math.PI * 2);
