@@ -1,0 +1,23 @@
+{
+  "name": "scoper-panzer",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Scoper Panzer — arcade top-down: accendi il faro, svela i panzer nascosti e difendi la linea.",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "dev": "node scripts/build.js && node scripts/serve.js",
+    "build": "node scripts/build.js",
+    "check:types": "tsc -p tsconfig.json --noEmit",
+    "sync:kit": "node scripts/vendor-kit.js --write",
+    "test": "node scripts/build.js && node --test tests",
+    "test:browser": "node scripts/build.js && node scripts/browser-test.js",
+    "test:live": "node scripts/live-check.js"
+  },
+  "devDependencies": {
+    "playwright": "1.64.1",
+    "typescript": "5.8.2"
+  }
+}

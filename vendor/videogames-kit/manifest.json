@@ -1,0 +1,96 @@
+{
+  "name": "@albertogiacomel/videogames-kit",
+  "version": "0.3.0",
+  "source": {
+    "repository": "albertogiacomel/videogames-kit",
+    "commit": "5b7b3285fe33108cfac38b8229b72ac12cba9f21",
+    "dirty": false
+  },
+  "files": [
+    {
+      "path": "src/assets.js",
+      "bytes": 1249,
+      "sha256": "44919283e55534e9284b2e339370910fb240a83a81b0dafd87d28ee884e0b459"
+    },
+    {
+      "path": "src/audio.js",
+      "bytes": 4658,
+      "sha256": "dccbde2b2557956b662d1206491dfd1569ec406d6ce38259bf7dbe52a3b96c45"
+    },
+    {
+      "path": "src/fullscreen.js",
+      "bytes": 2341,
+      "sha256": "52da8bea61b4f6ab794ea815ae3300ada493d85314975ff883a114dc6fd1fe7a"
+    },
+    {
+      "path": "src/i18n.js",
+      "bytes": 3644,
+      "sha256": "ac11f91faf472689144bad31c6a5ba8c34fd1c7f5e1e25f9f846004303e57420"
+    },
+    {
+      "path": "src/index.d.ts",
+      "bytes": 6547,
+      "sha256": "78740c602171c9be1a72d242959d52c2c9665693b13c0317276749075383f440"
+    },
+    {
+      "path": "src/index.js",
+      "bytes": 610,
+      "sha256": "f029c30b046b7deea155d60536169ba6449b594e73cfcbf2b508b2c1872ffec1"
+    },
+    {
+      "path": "src/input.js",
+      "bytes": 4988,
+      "sha256": "f9f364bf77353b86b0d5f7ef2d0080e554bed3ae78fbf2fe73a97bb06d7305cf"
+    },
+    {
+      "path": "src/integration.d.ts",
+      "bytes": 1338,
+      "sha256": "6d4a60e429bd7face3f5bb23af88919041324dd798b20383aaafb7aca0109803"
+    },
+    {
+      "path": "src/integration.js",
+      "bytes": 9279,
+      "sha256": "52c40b4e9ee8f46de864b2775705cc404206c2dceef0e41e24c3f72910214c2f"
+    },
+    {
+      "path": "src/lifecycle.js",
+      "bytes": 1920,
+      "sha256": "d3e674066a4fe05229b1e8a7a9fb90ac402f24b85ecd070b083edfcb8fb44e1b"
+    },
+    {
+      "path": "src/loop.js",
+      "bytes": 2004,
+      "sha256": "c9cd67fe3f05c1b513ed2d7c5232d98bc4d910cdccc423d3d293e6ec2576f20a"
+    },
+    {
+      "path": "src/presets.js",
+      "bytes": 1753,
+      "sha256": "aaba146901377dcd88dd997cb17ccc60c2d8db10dc336f57583811479cdfcc9e"
+    },
+    {
+      "path": "src/profiles.js",
+      "bytes": 2400,
+      "sha256": "6a6a710b4bef420c79cd1999ceb7b86f5a9bb7a03f883ee73f77a6b27506f5f5"
+    },
+    {
+      "path": "src/storage.js",
+      "bytes": 6235,
+      "sha256": "89f7b56dce9723a5a395c36778dbb106f589f52cde2abc6fe28d9b5a6a4f2969"
+    },
+    {
+      "path": "src/ui.js",
+      "bytes": 7907,
+      "sha256": "d81ef14805fa807be836b0614711c6ae72e8636bf74c8d0b65180a606a57c13f"
+    },
+    {
+      "path": "styles/game-ui.css",
+      "bytes": 8749,
+      "sha256": "3bfa10636b4877b9af643149c6cb87be423db24f7e01cc91de5ff5f2d47fe608"
+    },
+    {
+      "path": "styles/integration.css",
+      "bytes": 1060,
+      "sha256": "54463dff867ce899565bccccd6755206f39c7a43a490e7b353516f437367254d"
+    }
+  ]
+}

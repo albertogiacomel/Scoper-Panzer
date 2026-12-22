@@ -1,0 +1,104 @@
+# Scoper Panzer
+
+Arcade top-down notturno nel browser: i panzer nemici sono mimetici e nel buio si intuiscono solo dai cerchi tratteggiati e da qualche sbuffo di polvere. Accendi il faro della torretta o lancia un impulso sonar per svelarli, poi colpisci prima che spariscano di nuovo. Ondate infinite, combo a moltiplicatore fino a ×5, potenziamenti e tre difficoltà.
+
+Nessuna risorsa esterna, nessun tracciamento: preferenze e record restano nel browser.
+
+**Gioca online:** [https://panzer.giacomel.info/](https://panzer.giacomel.info/) · **Sorgente:** [albertogiacomel/Scoper-Panzer](https://github.com/albertogiacomel/Scoper-Panzer)
+
+## Come si gioca
+
+| Azione | Tastiera / Mouse | Touch | Gamepad (standard mapping) |
+| --- | --- | --- | --- |
+| Muovi il panzer | WASD o frecce | stick sinistro sullo schermo (metà sinistra) | stick sinistro o D-pad |
+| Mira | puntatore del mouse | trascina nella metà destra | stick destro |
+| Spara | clic sinistro o Spazio | trascina nella metà destra | RT o RB |
+| Sonar | E (o Q), clic destro, pulsante Sonar | trascina nella metà destra / pulsante Sonar | B |
+| Pausa / riprendi | Esc o P, pulsante Pausa | pulsante Pausa | Start |
+
+Regole:
+
+- Il **faro** è un cono di luce davanti alla torretta (raggio 470, semiapertura 0,46 rad) con linea di vista: un muro nasconde il bersaglio. Un panzer colpito dalla luce resta svelato 1,5 s.
+- Il **sonar** (raccolta 5 s) rivela per 3,5 s tutti i panzer entro 500 px e distrugge i proiettili nemici entro 170 px.
+- Tre tipi di nemici: `scout` (1 HP, veloce), `panzer` (2 HP, equiliba), `corazzato` (4 HP, raffica a 3 colpi a ventaglio). Più ondate, più nemici e più corazzati.
+- I proiettili del giocatore colpiscono anche un panzer non ancora svelato: si può sparare alla cieca, ma è molto meno efficiente.
+- Combo: ogni uccisione entro 4 s dalla precedente aumenta il moltiplicatore (fino a ×5). Ogni ondata completata dà un bonus di 200 × numero ondata; tra un'ondata e l'altra si recupera 1 vita (fino al massimo).
+- Potenziamenti lasciati dai nemici: croce verde = riparazione +1 (o +50 punti se pieni), stella = bengala che svela tutti per 4 s, fulmine = fuoco rapido per 6 s. Scadono dopo 14 s.
+- Difficoltà: `ricognizione` (5 vite), `standard` (4 vite), `assalto` (3 vite, nemici più veloci e frequenti).
+
+## Avvio e comandi
+
+Requisiti: Node ≥ 22.18 e npm. Per il test browser serve Microsoft Edge installato in `C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe` oppure `C:\Program Files\Microsoft\Edge\Application\msedge.exe` (il test cerca in questi due percorsi).
+
+```bash
+npm install
+npm run dev          # build + server statico su http://127.0.0.1:4173
+npm run build        # verifica kit, tsc, copia statici in dist/, controllo sintassi e budget
+npm test             # build + 33 test unitari (simulazione, salvataggi, impostazioni e server statico)
+npm run test:browser # build + test end-to-end Edge headless con screenshot in artifacts/
+npm run test:live    # verifica il deploy pubblico https://panzer.giacomel.info/ con Edge headless
+npm run check:types  # solo tsc --noEmit
+npm run sync:kit     # ri-vendorizza il kit da ../videogames-kit (solo se il kit cambia)
+```
+
+`npm run build` fallisce se il budget statico di `dist/` supera 600.000 byte o se `index.html` carica script/fogli di stile esterni. Il build attuale pesa circa 193 KB su 28 file.
+
+## Architettura
+
+| File | Ruolo |
+| --- | --- |
+| `src/sim.ts` | Simulazione pura e deterministica (nessun DOM, nessun timer): `createGame`, `stepGame`, `spawnEnemy`, `revealEnemy`, `drainEvents`, RNG mulberry32 nello stato. Mondo 1600×1000, vista logica 960×600, passo fisso 60 Hz. |
+| `src/renderer.ts` | Canvas 2D con letterbox uniforme (nessuna deformazione tra desktop e mobile), palette letta dalle variabili CSS `--sp-*`, particelle, anelli sonar, scie, scosse e flash (ridotti con `motion=reduced`). |
+| `src/save.ts` | Progressi su `VersionedStore` del kit (`bestScore`, `bestWave`, `runs`), con validazione, migrazione legacy e protezione dalle versioni future. |
+| `src/settings.ts` | Store impostazioni consumer su `VersionedStore`/profilo kit: stesse chiavi e migrazioni, tema `colorblind` incluso e persistito. |
+| `src/strings.ts` | Cataloghi testuali italiano/inglese (scritti solo con `textContent`). |
+| `src/profile.ts` | Registrazione del profilo di gioco presso il kit (difficoltà, canali audio, default, migrazione impostazioni legacy). |
+| `src/main.ts` | Bootstrap, loop a passo fisso, input tastiera/mouse/touch/gamepad, HUD, overlay, audio, tema, hook di debug solo su localhost. |
+| `index.html`, `styles.css`, `icon.svg` | Markup accessibile, tema di prodotto sopra i token del kit, icona. Nessun font o immagine remota. |
+| `vendor/videogames-kit/` | Copia vendorizzata del kit con `manifest.json` (versione, commit sorgente, SHA-256 di ogni file). |
+| `scripts/build.js`, `scripts/serve.js` | Build riproducibile con budget statico e server statico senza dipendenze (blocca path traversal). |
+| `scripts/vendor-kit.js` | Vendorizzazione e verifica `--check` del kit. |
+| `scripts/browser-test.js`, `scripts/live-check.js` | Test end-to-end con Playwright su Edge headless (server locale e dominio pubblico); `scripts/edge.js` individua il binario di Edge. |
+| `tests/*.test.mjs` | Test unitari con `node:test` sui moduli compilati in `dist/js/`. |
+
+### Integrazione con `videogames-kit`
+
+Kit sorgente: `albertogiacomel/videogames-kit` 0.3.0, commit `5b7b3285fe33108cfac38b8229b72ac12cba9f21`, working tree pulito. I file sono copiati senza modifiche in `vendor/videogames-kit/` e verificati a ogni build (`node scripts/vendor-kit.js --check`).
+
+Componenti riusati dal kit:
+
+- `GameUIController` (`integration.js`) montato su `#app` con pulsanti Impostazioni/Schermo intero in `#kit-controls`; `getGameSettings('scoper-panzer')` crea lo `SettingsStore` integrato con profilo e migrazione legacy.
+- `AppearanceController` e `SettingsDialog` per tema, lingua, audio, difficoltà, movimento ridotto e contrasto.
+- `GameLifecycleController` per la pausa a motivi indipendenti (`manual`, `settings`, `visibility`).
+- `InputManager` per i soli tasti di movimento (il tasto Spazio e i pulsanti sono gestiti dal gioco per evitare il `preventDefault` del kit sui bottoni focalizzati).
+- `FixedStepLoop`, `I18n`, `AudioManager` (toni sintetizzati via Web Audio, sbloccati solo dopo un gesto utente), `VersionedStore`.
+
+Dettagli e scelte:
+
+- Il kit non collega il loop/input del gioco al proprio lifecycle: i callback `onOpen` (pausa) e `onClose` (ripresa) fermano e riavviano il `FixedStepLoop`, disabilitano/abilitano l'input e aggiornano gli overlay. La pausa manuale mostra l'overlay dedicato; la pausa da impostazioni o da scheda nascosta no.
+- `GameUIController` accetta `onOpen`/`onClose` (non `onResume`); i nomi sono verificati in `integration.d.ts`.
+- Chiavi storage: impostazioni `ag-games:scoper-panzer:settings:v1` (gestita dal kit), progressi `ag-games:scoper-panzer:progress:v1`. Legacy supportata: `scoper_panzer_settings` (oggetto con `language`, `sound`, `music`, `difficulty`, `theme`) e `scoper_panzer_best` (numero come testo). Le chiavi legacy non vengono cancellate.
+- Stato del salvataggio esposto onestamente nella schermata iniziale: `persistent` (localStorage attivo), `memory` (storage non disponibile: i record valgono solo per la sessione), `empty`, `invalid` (dati corrotti: si riparte dai default), `future` (salvataggio di una versione più recente: non viene mai sovrascritto e i pulsanti di reset sono disabilitati dal kit).
+- **Tema `colorblind` (limite del kit risolto lato consumer, kit non modificato):** `SettingsDialog` del kit offre `colorblind` e il CSS del kit definisce i token `[data-ag-theme='colorblind']`, ma lo `SettingsStore` 0.3.0 valida solo `system/light/dark`. `src/settings.ts` riusa `VersionedStore`, `SETTINGS_DEFAULTS` e il profilo/migrazioni del kit, accetta anche `colorblind` e usa la stessa chiave versionata `ag-games:scoper-panzer:settings:v1`; `GameUIController` riceve lo store consumer con un cast tipato documentato. La palette `colorblind` di `styles.css` (sfondo `#eef3f8`, accenti Okabe-Ito) è ora raggiungibile e persistita dalla UI. Se un giorno il kit accetterà il valore, basterà rimuovere lo store consumer.
+- Su mobile la vista 16:10 è centrata con letterbox in un box canvas più alto, così gli stick touch possono stare anche nelle fasce sopra/sotto il campo. Gli stick sono disegnati in pixel CSS.
+- In fullscreen (`body.fullscreen-mode`, applicata dal `FullscreenController` del kit a `html` e `body` sia in fullscreen nativo sia nel fallback CSS) l'header perde il brand e la guida scompare; la shell occupa il viewport, il pannello del campo cresce e la riga compatta dei controlli del kit resta sopra l'HUD, senza sovrapposizioni. Il renderer letterboxa comunque la vista 960×600 e `clientToView` compensa gli offset, quindi la mira resta corretta a qualsiasi proporzione del canvas.
+- Hook di debug: `window.__scoperDebug` (`snapshot()`, `spawn(kind, dx, dy, reveal)`) esiste solo se l'host è `localhost`, `127.0.0.1` o `::1`. Serve al test end-to-end per scenari deterministici (nemici già svelati, fine partita rapida) senza toccare il codice di gioco.
+
+## Verifica
+
+L'esito dell'ultima esecuzione (build, test unitari, test browser, misure di layout, screenshot e limiti) è in [`docs/verification.md`](docs/verification.md). Gli screenshot sono in `artifacts/` (ignorata da git).
+
+## Limiti dichiarati
+
+- Gamepad: il ramo di input è implementato secondo lo standard mapping, ma non esiste un test automatico con un pad fisico (UNVERIFIED).
+- Schermo intero: pulsante del kit; in fullscreen il brand dell'header e la sezione "Come si gioca" escono dal layout, la mappa occupa il viewport e i controlli del kit (impostazioni, audio, esci) restano raggiungibili. Verificato in Edge headless con Fullscreen API nativa (`12-fullscreen.png`); il fallback CSS usato quando la Fullscreen API è negata non è testato su hardware reale (UNVERIFIED).
+- Audio: i suoni sono sintetizzati via Web Audio dal kit e sbloccati al primo gesto; l'output udibile non è verificabile in headless (UNVERIFIED).
+- Touch: verificato con eventi touch sintetizzati via CDP in Edge headless, non su dispositivo fisico.
+
+## Deploy
+
+- **Live:** https://panzer.giacomel.info/ (Cloudflare Pages, progetto `scoper-panzer`, deploy diretto di `dist/`, 28 file).
+- **DNS:** CNAME `panzer.giacomel.info` → `scoper-panzer.pages.dev` proxied; il dominio custom del progetto Pages è `active`. La regola firewall di zona "Block unconfigured wildcard hostnames" include ora `panzer.giacomel.info`.
+- **Verifica live:** `npm run test:live` (5 controlli superati, screenshot `artifacts/live-playing.png`, report `artifacts/live-report.json`).
+- **GitHub:** repository pubblico [albertogiacomel/Scoper-Panzer](https://github.com/albertogiacomel/Scoper-Panzer) creato; il commit/push dal locale è bloccato dalle regole di permesso locali (`git commit`/`git push` deny in `opencode.jsonc`), quindi il remoto va popolato con un push manuale (`git push -u origin main`).
+

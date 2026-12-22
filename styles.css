@@ -1,0 +1,680 @@
+/* Scoper Panzer product theme. Shared tokens and components come from videogames-kit. */
+
+:root {
+  background: #fbf8f0;
+}
+
+:root:has(.ag-game[data-ag-theme='dark']) {
+  background: #151b30;
+}
+
+:root:has(.ag-game[data-ag-theme='colorblind']) {
+  background: #eef3f8;
+}
+
+.ag-game {
+  min-height: 100dvh;
+}
+
+.sp-shell {
+  max-width: 1180px;
+  margin-inline: auto;
+  padding: clamp(12px, 2.4vw, 28px) clamp(12px, 2.4vw, 24px) 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* Header */
+.sp-topbar {
+  align-items: center;
+  gap: 12px;
+}
+
+.sp-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.sp-logo {
+  width: 44px;
+  height: 44px;
+  flex: 0 0 auto;
+  border-radius: 12px;
+  border: 1px solid var(--ag-border);
+  background: var(--ag-panel);
+}
+
+.sp-brand-text {
+  min-width: 0;
+}
+
+.sp-kicker {
+  margin: 0;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  line-height: 1.4;
+  color: var(--ag-muted);
+  text-transform: uppercase;
+}
+
+.sp-title {
+  margin: 0;
+}
+
+.sp-kit-mount {
+  display: flex;
+  align-items: center;
+}
+
+/* HUD */
+.sp-main {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.sp-hud {
+  margin: 0;
+  padding: clamp(10px, 1.4vw, 14px);
+}
+
+.sp-hud-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.sp-stat {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--ag-border);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--ag-bg) 45%, var(--ag-panel));
+}
+
+.sp-stat-label {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--ag-muted);
+}
+
+.sp-stat strong {
+  font-size: clamp(1.05rem, 1.6vw, 1.3rem);
+  font-weight: 700;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.sp-vite {
+  color: #b3261e;
+  letter-spacing: 0.04em;
+}
+
+.ag-game[data-ag-theme='dark'] .sp-vite {
+  color: #ff8d84;
+}
+
+.ag-game[data-ag-theme='colorblind'] .sp-vite {
+  color: #b03a00;
+}
+
+/* Battlefield palette (canvas reads these custom properties). */
+.stage {
+  --sp-ground: #e8dcc3;
+  --sp-ground-alt: #efe6d2;
+  --sp-grid: #c9baa0;
+  --sp-ink: #2c2a24;
+  --sp-muted: #6b6457;
+  --sp-wall: #b9a27d;
+  --sp-wall-edge: #6d5a3d;
+  --sp-accent: #a3461a;
+  --sp-light: #fff2c4;
+  --sp-danger: #a32118;
+  --sp-good: #17663f;
+  --sp-shadow: rgba(43, 35, 20, 0.3);
+  --sp-panel: #fffaf0;
+  --sp-player: #23615c;
+  --sp-scout: #b53a08;
+  --sp-panzer: #93102f;
+  --sp-heavy: #5720a8;
+  --sp-bullet: #1d4ed8;
+  --sp-ebullet: #b91c1c;
+}
+
+.ag-game[data-ag-theme='dark'] .stage {
+  --sp-ground: #121a24;
+  --sp-ground-alt: #17212d;
+  --sp-grid: #253547;
+  --sp-ink: #eaf1f8;
+  --sp-muted: #9fb1c3;
+  --sp-wall: #2e4155;
+  --sp-wall-edge: #86a0b8;
+  --sp-accent: #ffb454;
+  --sp-light: #ffe2a8;
+  --sp-danger: #ff7a6e;
+  --sp-good: #5fe0a0;
+  --sp-shadow: rgba(0, 0, 0, 0.5);
+  --sp-panel: #1c2633;
+  --sp-player: #5fd6c8;
+  --sp-scout: #ffa24a;
+  --sp-panzer: #ff7369;
+  --sp-heavy: #c99bff;
+  --sp-bullet: #ffe08a;
+  --sp-ebullet: #ff8078;
+}
+
+.ag-game[data-ag-theme='colorblind'] .stage {
+  --sp-ground: #eef3f8;
+  --sp-ground-alt: #e3ebf3;
+  --sp-grid: #c3d0dd;
+  --sp-ink: #0a192f;
+  --sp-muted: #36495e;
+  --sp-wall: #b9c6d3;
+  --sp-wall-edge: #334a61;
+  --sp-accent: #b54600;
+  --sp-light: #fff6c8;
+  --sp-danger: #b03a00;
+  --sp-good: #006e56;
+  --sp-shadow: rgba(10, 25, 47, 0.28);
+  --sp-panel: #ffffff;
+  --sp-player: #0072b2;
+  --sp-scout: #c46f00;
+  --sp-panzer: #d54e00;
+  --sp-heavy: #b0509b;
+  --sp-bullet: #0072b2;
+  --sp-ebullet: #d54e00;
+}
+
+.sp-stage-panel {
+  margin: 0;
+  padding: clamp(8px, 1vw, 12px);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 16 / 10;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid var(--ag-border);
+  background: var(--sp-ground);
+}
+
+.stage canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--sp-ground);
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.stage canvas:focus-visible {
+  outline: 3px solid var(--sp-accent);
+  outline-offset: -3px;
+}
+
+/* Overlays live inside the stage and use shared ink/panel tokens. */
+.sp-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  padding: clamp(8px, 2.2vw, 24px);
+  background: color-mix(in srgb, var(--sp-ground) 78%, transparent);
+  overflow: auto;
+}
+
+.sp-overlay[hidden],
+.sp-banner[hidden],
+.sp-error[hidden],
+.sp-record[hidden] {
+  display: none !important;
+}
+
+.sp-start-grid {
+  width: 100%;
+  margin: auto;
+  display: grid;
+  place-items: center;
+}
+
+.sp-card {
+  width: min(580px, 100%);
+  max-height: 100%;
+  margin: auto;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: clamp(14px, 2.2vw, 24px);
+  border: 1px solid var(--ag-border);
+  border-radius: var(--ag-radius-lg);
+  background: var(--ag-panel);
+  color: var(--ag-ink);
+  box-shadow: 0 14px 44px #0003;
+}
+
+.sp-card--compact {
+  width: min(540px, 100%);
+}
+
+.sp-card-kicker {
+  margin: 0;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  line-height: 1.4;
+  color: var(--sp-accent);
+  text-transform: uppercase;
+}
+
+.sp-card-title {
+  margin: 0;
+  font-size: clamp(1.25rem, 2.5vw, 1.7rem);
+  font-weight: 700;
+  line-height: 1.22;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+
+.sp-card-lead {
+  margin: 0;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  color: var(--ag-ink);
+  text-wrap: pretty;
+}
+
+.sp-tips {
+  margin: 0;
+  padding-left: 1.15rem;
+  display: grid;
+  gap: 4px;
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+
+.sp-start-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.sp-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 4px 12px;
+  border: 1px solid var(--ag-border);
+  border-radius: 999px;
+  background: var(--ag-bg);
+  color: var(--ag-ink);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.sp-meta-text {
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: var(--ag-muted);
+}
+
+.sp-cta {
+  width: 100%;
+  min-height: 48px;
+  font-size: 1rem !important;
+}
+
+.sp-save-note {
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: var(--ag-muted);
+}
+
+.sp-error {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: var(--ag-danger);
+  font-weight: 600;
+}
+
+.sp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.sp-actions .ag-button {
+  flex: 1 1 140px;
+}
+
+.sp-results {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.sp-result {
+  min-width: 0;
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--ag-border);
+  border-radius: 12px;
+  background: var(--ag-bg);
+}
+
+.sp-result dt {
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: var(--ag-muted);
+}
+
+.sp-result dd {
+  margin: 0;
+  font-size: 1.2rem;
+  font-weight: 700;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.sp-record {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: var(--sp-good);
+}
+
+.sp-banner {
+  position: absolute;
+  left: 50%;
+  top: 14px;
+  z-index: 6;
+  transform: translateX(-50%);
+  max-width: calc(100% - 24px);
+  padding: 8px 18px;
+  border: 1px solid var(--ag-border);
+  border-radius: 999px;
+  background: var(--ag-panel);
+  color: var(--ag-ink);
+  box-shadow: 0 8px 24px #0003;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  line-height: 1.35;
+  text-align: center;
+  pointer-events: none;
+  animation: sp-banner-in 0.22s ease-out;
+}
+
+@keyframes sp-banner-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -6px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+.sp-stagebar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.sp-stage-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sp-stage-actions .ag-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+}
+
+.sp-stage-note {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: var(--ag-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Guide */
+.sp-guide {
+  margin: 0;
+  padding: clamp(14px, 2vw, 20px);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sp-section-title {
+  margin: 0;
+  font-size: clamp(1.1rem, 1.8vw, 1.35rem);
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.sp-guide-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  align-items: stretch;
+}
+
+.sp-guide-card {
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--ag-border);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--ag-bg) 55%, var(--ag-panel));
+}
+
+.sp-guide-card h3 {
+  margin: 0 0 4px;
+  font-size: 0.95rem;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.sp-guide-card p {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: var(--ag-ink);
+}
+
+.sp-legend {
+  margin: 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--ag-border);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--ag-ink);
+}
+
+.sp-legend strong {
+  font-weight: 700;
+}
+
+.sp-legend span {
+  color: var(--ag-muted);
+  min-width: 0;
+}
+
+.sp-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--ag-border);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: var(--ag-muted);
+}
+
+.sp-footer span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Fullscreen: hide page chrome so the battlefield gets the available viewport. */
+body.fullscreen-mode {
+  margin: 0;
+  overflow: hidden;
+}
+
+body.fullscreen-mode .sp-guide {
+  display: none;
+}
+
+/* The brand leaves the layout; a compact controls row keeps settings, sound and
+   the exit-fullscreen button reachable without covering the HUD. */
+body.fullscreen-mode .sp-topbar {
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 0;
+}
+
+body.fullscreen-mode .sp-brand {
+  display: none;
+}
+
+body.fullscreen-mode .sp-topbar .ag-button {
+  min-height: 34px;
+  padding: 4px 12px;
+  font-size: 0.8125rem;
+}
+
+body.fullscreen-mode .sp-hud-grid {
+  gap: 6px;
+}
+
+body.fullscreen-mode .sp-stat {
+  padding: 4px 8px;
+}
+
+body.fullscreen-mode .ag-game {
+  height: 100dvh;
+  min-height: 0;
+}
+
+body.fullscreen-mode .sp-shell {
+  height: 100%;
+  min-height: 0;
+  max-width: none;
+  padding: 8px;
+  gap: 8px;
+  box-sizing: border-box;
+}
+
+body.fullscreen-mode .sp-main {
+  flex: 1 1 auto;
+  min-height: 0;
+  gap: 8px;
+}
+
+body.fullscreen-mode .sp-hud {
+  flex: 0 0 auto;
+}
+
+body.fullscreen-mode .sp-stage-panel {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 6px;
+  gap: 6px;
+}
+
+body.fullscreen-mode .stage {
+  flex: 1 1 auto;
+  min-height: 0;
+  aspect-ratio: auto;
+}
+
+/* Touch hints: hide them when a precise pointer is present. */
+@media (pointer: fine) {
+  .sp-touch-note {
+    display: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .sp-guide-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 860px) {
+  .sp-hud-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  .stage {
+    aspect-ratio: auto;
+    height: clamp(320px, 52svh, 480px);
+  }
+}
+
+@media (max-width: 560px) {
+  .sp-guide-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 420px) {
+  .sp-hud-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .sp-overlay {
+    padding: 8px;
+  }
+
+  .sp-results {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sp-banner {
+    animation: none;
+  }
+}
+
+.ag-game[data-ag-motion='reduced'] .sp-banner {
+  animation: none;
+}

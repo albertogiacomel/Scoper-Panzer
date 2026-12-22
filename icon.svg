@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Scoper Panzer">
+  <rect width="64" height="64" rx="14" fill="#16202b"/>
+  <path d="M30 32 L62 12 L62 52 Z" fill="#ffe2a8" opacity="0.22"/>
+  <path d="M30 32 L62 22 L62 42 Z" fill="#ffe2a8" opacity="0.3"/>
+  <g>
+    <rect x="10" y="40" width="32" height="7" rx="3.5" fill="#0c1118"/>
+    <rect x="10" y="49" width="32" height="7" rx="3.5" fill="#0c1118"/>
+    <rect x="14" y="36" width="26" height="17" rx="5" fill="#5fd6c8"/>
+    <rect x="17" y="38" width="16" height="4" rx="2" fill="#ffe2a8" opacity="0.55"/>
+    <circle cx="29" cy="35" r="8" fill="#2c8f86"/>
+    <rect x="31" y="32" width="17" height="6" rx="3" fill="#0c1118"/>
+    <circle cx="27" cy="33" r="3" fill="#ffe2a8" opacity="0.75"/>
+  </g>
+  <circle cx="10" cy="10" r="2.5" fill="#ffb454"/>
+  <circle cx="55" cy="55" r="2.5" fill="#ffb454"/>
+</svg>

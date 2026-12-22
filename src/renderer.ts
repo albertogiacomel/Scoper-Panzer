@@ -1,0 +1,854 @@
+// Canvas renderer for Scoper Panzer. Reads its palette from semantic CSS variables on the canvas.
+import {
+  VIEW_W,
+  VIEW_H,
+  WORLD_W,
+  WORLD_H,
+  SPOT_RANGE,
+  SPOT_HALF_ANGLE,
+  PULSE_RADIUS,
+  PULSE_SHIELD_RADIUS,
+  PULSE_COOLDOWN,
+  type Enemy,
+  type EnemyKind,
+  type GameState,
+  type Obstacle,
+  type SimEvent,
+  type PickupKind,
+} from './sim.js';
+
+export interface Palette {
+  ground: string;
+  groundAlt: string;
+  grid: string;
+  ink: string;
+  muted: string;
+  wall: string;
+  wallEdge: string;
+  accent: string;
+  light: string;
+  danger: string;
+  good: string;
+  shadow: string;
+  panel: string;
+  player: string;
+  scout: string;
+  panzer: string;
+  heavy: string;
+  bullet: string;
+  ebullet: string;
+}
+
+const FALLBACK: Palette = {
+  ground: '#e8dcc3',
+  groundAlt: '#efe6d2',
+  grid: '#c9baa0',
+  ink: '#2c2a24',
+  muted: '#6b6457',
+  wall: '#b9a27d',
+  wallEdge: '#6d5a3d',
+  accent: '#b4531f',
+  light: '#fff2c4',
+  danger: '#b3261e',
+  good: '#1f7a4d',
+  shadow: 'rgba(43, 35, 20, 0.28)',
+  panel: '#fffaf0',
+  player: '#2e6f6a',
+  scout: '#c2410c',
+  panzer: '#9f1239',
+  heavy: '#5b21b6',
+  bullet: '#1d4ed8',
+  ebullet: '#b91c1c',
+};
+
+const VAR_NAMES: Record<keyof Palette, string> = {
+  ground: '--sp-ground',
+  groundAlt: '--sp-ground-alt',
+  grid: '--sp-grid',
+  ink: '--sp-ink',
+  muted: '--sp-muted',
+  wall: '--sp-wall',
+  wallEdge: '--sp-wall-edge',
+  accent: '--sp-accent',
+  light: '--sp-light',
+  danger: '--sp-danger',
+  good: '--sp-good',
+  shadow: '--sp-shadow',
+  panel: '--sp-panel',
+  player: '--sp-player',
+  scout: '--sp-scout',
+  panzer: '--sp-panzer',
+  heavy: '--sp-heavy',
+  bullet: '--sp-bullet',
+  ebullet: '--sp-ebullet',
+};
+
+interface Particle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  life: number;
+  maxLife: number;
+  size: number;
+  color: string;
+}
+
+interface Ring {
+  x: number;
+  y: number;
+  radius: number;
+  maxRadius: number;
+  life: number;
+  maxLife: number;
+  color: string;
+  width: number;
+}
+
+export interface StickOverlay {
+  x: number;
+  y: number;
+  dx: number;
+  dy: number;
+}
+
+export interface TouchOverlay {
+  left: StickOverlay | null;
+  right: StickOverlay | null;
+}
+
+export interface RendererOptions {
+  reducedMotion?: () => boolean;
+}
+
+function parseColor(color: string): [number, number, number] | null {
+  const value = color.trim();
+  const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(value);
+  if (hex?.[1]) {
+    const digits = hex[1].length === 3 ? hex[1].split('').map(char => char + char).join('') : hex[1];
+    const n = Number.parseInt(digits, 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+  const rgb = /^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)/i.exec(value);
+  if (rgb) return [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])];
+  return null;
+}
+
+export function withAlpha(color: string, alpha: number): string {
+  const parsed = parseColor(color);
+  if (!parsed) return color;
+  const [r, g, b] = parsed;
+  return `rgba(${r}, ${g}, ${b}, ${Math.max(0, Math.min(1, alpha))})`;
+}
+
+const KIND_COLOR: Record<EnemyKind, keyof Palette> = {
+  scout: 'scout',
+  panzer: 'panzer',
+  corazzato: 'heavy',
+};
+
+export class Renderer {
+  readonly canvas: HTMLCanvasElement;
+  readonly ctx: CanvasRenderingContext2D;
+  palette: Palette = { ...FALLBACK };
+  time = 0;
+  private reducedMotion: () => boolean;
+  private particles: Particle[] = [];
+  private rings: Ring[] = [];
+  private camX = WORLD_W / 2;
+  private camY = WORLD_H / 2;
+  private shake = 0;
+  private damageFlash = 0;
+  private lightFlash = 0;
+  private touch: TouchOverlay = { left: null, right: null };
+  private lastWidth = 0;
+  private lastHeight = 0;
+  /** Letterbox layout in backing pixels: uniform scale and offsets of the 960×600 logical view. */
+  private scalePx = 1;
+  private offXPx = 0;
+  private offYPx = 0;
+
+  constructor(canvas: HTMLCanvasElement, options: RendererOptions = {}) {
+    this.canvas = canvas;
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('Canvas 2D non disponibile');
+    this.ctx = context;
+    this.reducedMotion = options.reducedMotion ?? (() => false);
+    this.refreshTheme();
+    this.resize();
+  }
+
+  refreshTheme(): void {
+    const styles = getComputedStyle(this.canvas);
+    const next = { ...FALLBACK };
+    for (const key of Object.keys(VAR_NAMES) as Array<keyof Palette>) {
+      const value = styles.getPropertyValue(VAR_NAMES[key]).trim();
+      if (value) next[key] = value;
+    }
+    this.palette = next;
+  }
+
+  private updateLayout(): void {
+    this.scalePx = Math.max(0.0001, Math.min(this.canvas.width / VIEW_W, this.canvas.height / VIEW_H));
+    this.offXPx = (this.canvas.width - VIEW_W * this.scalePx) / 2;
+    this.offYPx = (this.canvas.height - VIEW_H * this.scalePx) / 2;
+  }
+
+  resize(): boolean {
+    const width = Math.max(1, Math.round(this.canvas.clientWidth));
+    const height = Math.max(1, Math.round(this.canvas.clientHeight));
+    const dpr = Math.min(globalThis.devicePixelRatio || 1, 2);
+    const pixelWidth = Math.round(width * dpr);
+    const pixelHeight = Math.round(height * dpr);
+    if (pixelWidth === this.lastWidth && pixelHeight === this.lastHeight) {
+      this.updateLayout();
+      return false;
+    }
+    this.lastWidth = pixelWidth;
+    this.lastHeight = pixelHeight;
+    this.canvas.width = pixelWidth;
+    this.canvas.height = pixelHeight;
+    this.updateLayout();
+    return true;
+  }
+
+  /** Maps a client (viewport) point over the canvas to the 960×600 logical view. */
+  clientToView(clientX: number, clientY: number): { x: number; y: number } {
+    const rect = this.canvas.getBoundingClientRect();
+    const px = (clientX - rect.left) * (this.canvas.width / Math.max(1, rect.width));
+    const py = (clientY - rect.top) * (this.canvas.height / Math.max(1, rect.height));
+    return { x: (px - this.offXPx) / this.scalePx, y: (py - this.offYPx) / this.scalePx };
+  }
+
+  /** Maps a client point to CSS pixels relative to the canvas box (used for touch sticks). */
+  clientToCanvas(clientX: number, clientY: number): { x: number; y: number } {
+    const rect = this.canvas.getBoundingClientRect();
+    return { x: clientX - rect.left, y: clientY - rect.top };
+  }
+
+  snapCamera(state: GameState): void {
+    const target = this.cameraTarget(state);
+    this.camX = target.x;
+    this.camY = target.y;
+  }
+
+  /** Current camera centre in world coordinates (matches the last rendered frame). */
+  cameraPosition(): { x: number; y: number } {
+    return { x: this.camX, y: this.camY };
+  }
+
+  /** Converts canvas-relative logical coordinates (0..VIEW_W, 0..VIEW_H) to world coordinates. */
+  viewToWorld(viewX: number, viewY: number): { x: number; y: number } {
+    return { x: viewX - VIEW_W / 2 + this.camX, y: viewY - VIEW_H / 2 + this.camY };
+  }
+
+  resetEffects(): void {
+    this.particles = [];
+    this.rings = [];
+    this.shake = 0;
+    this.damageFlash = 0;
+    this.lightFlash = 0;
+  }
+
+  setTouch(overlay: TouchOverlay): void {
+    this.touch = overlay;
+  }
+
+  advance(dt: number): void {
+    this.time += dt;
+    const reduced = this.reducedMotion();
+    for (const particle of this.particles) {
+      particle.x += particle.vx * dt;
+      particle.y += particle.vy * dt;
+      particle.vx *= Math.max(0, 1 - 2.4 * dt);
+      particle.vy *= Math.max(0, 1 - 2.4 * dt);
+      particle.life -= dt;
+    }
+    this.particles = this.particles.filter(particle => particle.life > 0);
+    for (const ring of this.rings) {
+      const progress = 1 - Math.max(0, ring.life / ring.maxLife);
+      ring.radius = ring.radius + (ring.maxRadius - ring.radius) * Math.min(1, dt * (reduced ? 14 : 7)) * (0.4 + progress);
+      ring.radius = Math.min(ring.maxRadius, ring.radius + (ring.maxRadius - ring.radius) * dt * 6);
+      ring.life -= dt;
+    }
+    this.rings = this.rings.filter(ring => ring.life > 0);
+    this.shake = Math.max(0, this.shake - dt * 26);
+    this.damageFlash = Math.max(0, this.damageFlash - dt * 2.4);
+    this.lightFlash = Math.max(0, this.lightFlash - dt * 2.2);
+  }
+
+  private cameraTarget(state: GameState): { x: number; y: number } {
+    const halfW = VIEW_W / 2;
+    const halfH = VIEW_H / 2;
+    return {
+      x: Math.max(halfW, Math.min(WORLD_W - halfW, state.player.x)),
+      y: Math.max(halfH, Math.min(WORLD_H - halfH, state.player.y)),
+    };
+  }
+
+  private burst(x: number, y: number, color: string, count: number, speed = 150, size = 3): void {
+    const reduced = this.reducedMotion();
+    const total = reduced ? Math.ceil(count / 3) : count;
+    if (this.particles.length > 420) this.particles.splice(0, this.particles.length - 420 + total);
+    for (let i = 0; i < total; i += 1) {
+      const angle = (Math.PI * 2 * i) / total + Math.random() * 0.5;
+      const magnitude = speed * (0.35 + Math.random() * 0.75);
+      const life = 0.25 + Math.random() * 0.4;
+      this.particles.push({
+        x,
+        y,
+        vx: Math.cos(angle) * magnitude,
+        vy: Math.sin(angle) * magnitude,
+        life,
+        maxLife: life,
+        size: size * (0.6 + Math.random() * 0.8),
+        color,
+      });
+    }
+  }
+
+  private addRing(x: number, y: number, from: number, to: number, life: number, color: string, width = 3): void {
+    this.rings.push({ x, y, radius: from, maxRadius: to, life, maxLife: life, color, width });
+  }
+
+  handleEvent(event: SimEvent): void {
+    const p = this.palette;
+    const x = event.x ?? 0;
+    const y = event.y ?? 0;
+    switch (event.type) {
+      case 'shot':
+        this.burst(x, y, p.light, 3, 90, 2);
+        break;
+      case 'enemyShot':
+        this.burst(x, y, p.danger, 2, 70, 2);
+        break;
+      case 'hit':
+        this.burst(x, y, p.light, 6, 140, 2);
+        break;
+      case 'spark':
+        this.burst(x, y, p.muted, 3, 80, 2);
+        break;
+      case 'kill': {
+        const color = p[KIND_COLOR[(event.kind as EnemyKind) ?? 'panzer'] ?? 'panzer'];
+        this.burst(x, y, color, 18, 210, 3.4);
+        this.burst(x, y, p.light, 6, 140, 2.4);
+        this.addRing(x, y, 10, 70, 0.4, color, 3);
+        if (!this.reducedMotion()) this.shake = Math.max(this.shake, 4);
+        break;
+      }
+      case 'hurt':
+        this.damageFlash = 1;
+        this.burst(x, y, p.danger, 10, 160, 3);
+        if (!this.reducedMotion()) this.shake = Math.max(this.shake, 9);
+        break;
+      case 'pickup':
+        this.addRing(x, y, 14, 80, 0.5, p.good, 3);
+        this.burst(x, y, p.good, 8, 110, 2.5);
+        this.lightFlash = Math.max(this.lightFlash, 0.35);
+        break;
+      case 'pulse':
+        this.addRing(x, y, 20, PULSE_RADIUS, 0.7, p.light, 4);
+        this.addRing(x, y, 10, PULSE_SHIELD_RADIUS, 0.45, p.accent, 2.5);
+        this.lightFlash = Math.max(this.lightFlash, 0.5);
+        break;
+      case 'reveal':
+        this.addRing(x, y, 8, 44, 0.35, p[KIND_COLOR[(event.kind as EnemyKind) ?? 'panzer'] ?? 'panzer'], 2);
+        break;
+      case 'waveClear':
+        this.lightFlash = Math.max(this.lightFlash, 0.55);
+        break;
+      case 'gameover':
+        this.damageFlash = 1;
+        if (!this.reducedMotion()) this.shake = Math.max(this.shake, 12);
+        break;
+      default:
+        break;
+    }
+  }
+
+  render(state: GameState): void {
+    this.updateLayout();
+    const { ctx, palette } = this;
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = palette.ground;
+    ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    ctx.setTransform(this.scalePx, 0, 0, this.scalePx, this.offXPx, this.offYPx);
+
+    const target = this.cameraTarget(state);
+    const smooth = this.reducedMotion() ? 1 : 0.16;
+    this.camX += (target.x - this.camX) * smooth;
+    this.camY += (target.y - this.camY) * smooth;
+    let shakeX = 0;
+    let shakeY = 0;
+    if (this.shake > 0.1 && !this.reducedMotion()) {
+      shakeX = Math.sin(this.time * 83) * this.shake;
+      shakeY = Math.cos(this.time * 67) * this.shake * 0.8;
+    }
+    const offsetX = VIEW_W / 2 - this.camX + shakeX;
+    const offsetY = VIEW_H / 2 - this.camY + shakeY;
+
+    ctx.save();
+    ctx.translate(offsetX, offsetY);
+    this.drawGround(ctx, state);
+    this.drawObstacles(ctx, state.obstacles);
+    this.drawPickups(ctx, state);
+    this.drawSpotlight(ctx, state);
+    this.drawHiddenEnemies(ctx, state);
+    for (const enemy of state.enemies) if (enemy.revealed) this.drawEnemy(ctx, enemy);
+    this.drawBullets(ctx, state);
+    this.drawPlayer(ctx, state);
+    this.drawRings(ctx);
+    this.drawParticles(ctx);
+    ctx.restore();
+
+    this.drawScreenEffects(ctx);
+    this.drawTouchOverlay(ctx);
+  }
+
+  private drawGround(ctx: CanvasRenderingContext2D, state: GameState): void {
+    const { palette } = this;
+    ctx.fillStyle = palette.groundAlt;
+    const cell = 200;
+    for (let gx = 0; gx < WORLD_W; gx += cell) {
+      for (let gy = 0; gy < WORLD_H; gy += cell) {
+        if (((gx / cell) + (gy / cell)) % 2 === 0) ctx.fillRect(gx, gy, cell, cell);
+      }
+    }
+    ctx.strokeStyle = withAlpha(palette.grid, 0.55);
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let x = 0; x <= WORLD_W; x += 80) {
+      ctx.moveTo(x + 0.5, 0);
+      ctx.lineTo(x + 0.5, WORLD_H);
+    }
+    for (let y = 0; y <= WORLD_H; y += 80) {
+      ctx.moveTo(0, y + 0.5);
+      ctx.lineTo(WORLD_W, y + 0.5);
+    }
+    ctx.stroke();
+
+    // Arena perimeter and sector marks give the battlefield an identity.
+    ctx.strokeStyle = withAlpha(palette.accent, 0.5);
+    ctx.lineWidth = 3;
+    ctx.setLineDash([18, 12]);
+    ctx.strokeRect(14, 14, WORLD_W - 28, WORLD_H - 28);
+    ctx.setLineDash([]);
+    ctx.fillStyle = withAlpha(palette.muted, 0.5);
+    ctx.font = '700 26px ui-sans-serif, system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('SETTORE 7', WORLD_W / 2, 52);
+    ctx.font = '600 14px ui-sans-serif, system-ui, sans-serif';
+    ctx.fillText('SCOPER PANZER · LINEA DI RICOGNIZIONE', WORLD_W / 2, 74);
+    ctx.textAlign = 'left';
+
+    // Scorch marks are static landmarks, not random decoration.
+    const marks: Array<[number, number, number]> = [
+      [330, 420, 46],
+      [1290, 520, 60],
+      [840, 300, 34],
+      [640, 770, 52],
+      [1150, 860, 38],
+    ];
+    for (const [mx, my, radius] of marks) {
+      const gradient = ctx.createRadialGradient(mx, my, 2, mx, my, radius);
+      gradient.addColorStop(0, withAlpha(palette.shadow, 0.28));
+      gradient.addColorStop(1, withAlpha(palette.shadow, 0));
+      ctx.fillStyle = gradient;
+      ctx.beginPath();
+      ctx.arc(mx, my, radius, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    void state;
+  }
+
+  private drawObstacles(ctx: CanvasRenderingContext2D, obstacles: readonly Obstacle[]): void {
+    const { palette } = this;
+    for (const obstacle of obstacles) {
+      ctx.fillStyle = palette.shadow;
+      ctx.beginPath();
+      ctx.roundRect(obstacle.x + 5, obstacle.y + 8, obstacle.w, obstacle.h, 12);
+      ctx.fill();
+      ctx.fillStyle = palette.wall;
+      ctx.beginPath();
+      ctx.roundRect(obstacle.x, obstacle.y, obstacle.w, obstacle.h, 10);
+      ctx.fill();
+      ctx.strokeStyle = palette.wallEdge;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(obstacle.x, obstacle.y, obstacle.w, obstacle.h, 10);
+      ctx.clip();
+      ctx.strokeStyle = withAlpha(palette.wallEdge, 0.22);
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let x = obstacle.x - obstacle.h; x < obstacle.x + obstacle.w; x += 16) {
+        ctx.moveTo(x, obstacle.y + obstacle.h);
+        ctx.lineTo(x + obstacle.h, obstacle.y);
+      }
+      ctx.stroke();
+      ctx.restore();
+      ctx.strokeStyle = withAlpha(palette.light, 0.35);
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(obstacle.x + 8, obstacle.y + 4);
+      ctx.lineTo(obstacle.x + obstacle.w - 8, obstacle.y + 4);
+      ctx.stroke();
+    }
+  }
+
+  private drawPickups(ctx: CanvasRenderingContext2D, state: GameState): void {
+    const { palette } = this;
+    for (const pickup of state.pickups) {
+      const bob = Math.sin(this.time * 3.2 + pickup.id) * 3;
+      const x = pickup.x;
+      const y = pickup.y + bob;
+      const color = pickup.kind === 'heal' ? palette.good : pickup.kind === 'flare' ? palette.accent : palette.bullet;
+      const fade = pickup.life < 3 ? 0.45 + 0.4 * Math.sin(this.time * 14) : 1;
+      ctx.globalAlpha = Math.max(0.3, fade);
+      ctx.strokeStyle = withAlpha(color, 0.4);
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(x, y, 20 + Math.sin(this.time * 4 + pickup.id) * 2, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = palette.panel;
+      ctx.beginPath();
+      ctx.arc(x, y, 13, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+      this.drawPickupIcon(ctx, pickup.kind, x, y, color);
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  private drawPickupIcon(ctx: CanvasRenderingContext2D, kind: PickupKind, x: number, y: number, color: string): void {
+    ctx.fillStyle = color;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2.5;
+    if (kind === 'heal') {
+      ctx.fillRect(x - 2.5, y - 7, 5, 14);
+      ctx.fillRect(x - 7, y - 2.5, 14, 5);
+    } else if (kind === 'flare') {
+      ctx.beginPath();
+      for (let i = 0; i < 8; i += 1) {
+        const angle = (Math.PI * i) / 4;
+        const radius = i % 2 === 0 ? 8 : 3.4;
+        const px = x + Math.cos(angle) * radius;
+        const py = y + Math.sin(angle) * radius;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+    } else {
+      ctx.beginPath();
+      ctx.moveTo(x + 2, y - 8);
+      ctx.lineTo(x - 6, y + 1);
+      ctx.lineTo(x - 1, y + 1);
+      ctx.lineTo(x - 3, y + 8);
+      ctx.lineTo(x + 7, y - 2);
+      ctx.lineTo(x + 1, y - 2);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
+  private drawSpotlight(ctx: CanvasRenderingContext2D, state: GameState): void {
+    const { palette } = this;
+    const player = state.player;
+    const angle = player.turretAngle;
+    const half = SPOT_HALF_ANGLE;
+    const gradient = ctx.createRadialGradient(player.x, player.y, 16, player.x, player.y, SPOT_RANGE);
+    gradient.addColorStop(0, withAlpha(palette.light, 0.55));
+    gradient.addColorStop(0.55, withAlpha(palette.light, 0.24));
+    gradient.addColorStop(1, withAlpha(palette.light, 0));
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(player.x, player.y);
+    ctx.arc(player.x, player.y, SPOT_RANGE, angle - half, angle + half);
+    ctx.closePath();
+    ctx.fillStyle = gradient;
+    ctx.fill();
+    ctx.restore();
+
+    // Soft outer rays make the cone readable without hiding the battlefield.
+    ctx.strokeStyle = withAlpha(palette.light, 0.55);
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(player.x, player.y);
+    ctx.lineTo(player.x + Math.cos(angle - half) * SPOT_RANGE, player.y + Math.sin(angle - half) * SPOT_RANGE);
+    ctx.moveTo(player.x, player.y);
+    ctx.lineTo(player.x + Math.cos(angle + half) * SPOT_RANGE, player.y + Math.sin(angle + half) * SPOT_RANGE);
+    ctx.stroke();
+
+    const glow = ctx.createRadialGradient(player.x, player.y, 4, player.x, player.y, 74);
+    glow.addColorStop(0, withAlpha(palette.light, 0.3));
+    glow.addColorStop(1, withAlpha(palette.light, 0));
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(player.x, player.y, 74, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  private drawHiddenEnemies(ctx: CanvasRenderingContext2D, state: GameState): void {
+    const { palette } = this;
+    for (const enemy of state.enemies) {
+      if (enemy.revealed) continue;
+      ctx.save();
+      ctx.strokeStyle = withAlpha(palette.muted, 0.3);
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([3, 7]);
+      ctx.lineDashOffset = -this.time * 12 + enemy.id * 5;
+      ctx.beginPath();
+      ctx.arc(enemy.x, enemy.y, enemy.radius * 0.9, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      // Faint dust puffs: a camouflaged panzer is hard to see, never impossible to notice.
+      ctx.fillStyle = withAlpha(palette.muted, 0.26);
+      const drift = Math.sin(this.time * 1.7 + enemy.id) * 4;
+      for (let i = 0; i < 3; i += 1) {
+        ctx.beginPath();
+        ctx.arc(enemy.x + drift * (i - 1), enemy.y + 6 + i * 3, 1.8 + (i === 1 ? 0.8 : 0), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+
+  private drawTank(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    radius: number,
+    bodyAngle: number,
+    turretAngle: number,
+    color: string,
+    alpha = 1,
+  ): void {
+    const { palette } = this;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.globalAlpha = alpha;
+    // shadow
+    ctx.fillStyle = withAlpha(palette.shadow, 0.55);
+    ctx.beginPath();
+    ctx.ellipse(3, 6, radius * 1.2, radius * 1.05, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // tracks
+    ctx.save();
+    ctx.rotate(bodyAngle);
+    ctx.fillStyle = withAlpha(palette.ink, 0.85);
+    ctx.beginPath();
+    ctx.roundRect(-radius * 1.05, -radius * 0.92, radius * 2.1, radius * 0.36, radius * 0.16);
+    ctx.roundRect(-radius * 1.05, radius * 0.56, radius * 2.1, radius * 0.36, radius * 0.16);
+    ctx.fill();
+    // hull
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.roundRect(-radius * 0.92, -radius * 0.62, radius * 1.84, radius * 1.24, radius * 0.3);
+    ctx.fill();
+    ctx.strokeStyle = withAlpha(palette.ink, 0.85);
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+    ctx.fillStyle = withAlpha(palette.light, 0.28);
+    ctx.beginPath();
+    ctx.roundRect(-radius * 0.72, -radius * 0.48, radius * 1.44, radius * 0.24, radius * 0.12);
+    ctx.fill();
+    ctx.restore();
+    // turret
+    ctx.save();
+    ctx.rotate(turretAngle);
+    ctx.fillStyle = withAlpha(palette.ink, 0.92);
+    ctx.beginPath();
+    ctx.roundRect(0, -radius * 0.2, radius * 1.55, radius * 0.4, radius * 0.14);
+    ctx.fill();
+    ctx.fillStyle = withAlpha(palette.light, 0.35);
+    ctx.beginPath();
+    ctx.roundRect(radius * 0.9, -radius * 0.12, radius * 0.62, radius * 0.24, radius * 0.08);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * 0.56, 0, Math.PI * 2);
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.strokeStyle = withAlpha(palette.ink, 0.85);
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+    ctx.fillStyle = withAlpha(palette.light, 0.5);
+    ctx.beginPath();
+    ctx.arc(-radius * 0.12, -radius * 0.14, radius * 0.18, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    ctx.restore();
+  }
+
+  private drawEnemy(ctx: CanvasRenderingContext2D, enemy: Enemy): void {
+    const { palette } = this;
+    const color = palette[KIND_COLOR[enemy.kind]];
+    this.drawTank(ctx, enemy.x, enemy.y, enemy.radius, enemy.angle, enemy.angle, color);
+    if (enemy.hitFlash > 0) {
+      ctx.fillStyle = withAlpha(palette.light, Math.min(0.8, enemy.hitFlash * 5));
+      ctx.beginPath();
+      ctx.arc(enemy.x, enemy.y, enemy.radius * 1.15, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Reveal timer arc: when it empties the panzer vanishes again.
+    const ratio = Math.max(0, Math.min(1, enemy.reveal / 4));
+    ctx.strokeStyle = withAlpha(color, 0.85);
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(enemy.x, enemy.y, enemy.radius + 8, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio);
+    ctx.stroke();
+    // Health pips
+    const pipW = 8;
+    const gap = 3;
+    const total = enemy.maxHp * pipW + (enemy.maxHp - 1) * gap;
+    for (let i = 0; i < enemy.maxHp; i += 1) {
+      ctx.fillStyle = i < enemy.hp ? color : withAlpha(palette.ink, 0.25);
+      ctx.fillRect(enemy.x - total / 2 + i * (pipW + gap), enemy.y - enemy.radius - 20, pipW, 4);
+    }
+  }
+
+  private drawPlayer(ctx: CanvasRenderingContext2D, state: GameState): void {
+    const { palette } = this;
+    const player = state.player;
+    const blink = player.invuln > 0 ? 0.55 + 0.45 * Math.abs(Math.sin(this.time * 22)) : 1;
+    // Cooldown arc for the sonar pulse.
+    if (PULSE_COOLDOWN - player.pulseCooldown > 0.05) {
+      const ready = 1 - player.pulseCooldown / PULSE_COOLDOWN;
+      ctx.strokeStyle = withAlpha(palette.accent, 0.8);
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(player.x, player.y, player.radius + 11, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, ready));
+      ctx.stroke();
+    }
+    this.drawTank(ctx, player.x, player.y, player.radius, player.bodyAngle, player.turretAngle, palette.player, blink);
+    // White outline ring keeps the player findable on any ground.
+    ctx.strokeStyle = withAlpha(palette.light, 0.5);
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(player.x, player.y, player.radius + 4, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  private drawBullets(ctx: CanvasRenderingContext2D, state: GameState): void {
+    const { palette } = this;
+    for (const bullet of state.bullets) {
+      if (bullet.from === 'player') {
+        ctx.strokeStyle = withAlpha(palette.bullet, 0.55);
+        ctx.lineWidth = 5;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(bullet.x - bullet.vx * 0.032, bullet.y - bullet.vy * 0.032);
+        ctx.lineTo(bullet.x, bullet.y);
+        ctx.stroke();
+        ctx.fillStyle = palette.light;
+        ctx.beginPath();
+        ctx.arc(bullet.x, bullet.y, 4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = palette.bullet;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = withAlpha(palette.ebullet, 0.35);
+        ctx.beginPath();
+        ctx.arc(bullet.x, bullet.y, 9, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = palette.ebullet;
+        ctx.beginPath();
+        ctx.arc(bullet.x, bullet.y, 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = withAlpha(palette.light, 0.85);
+        ctx.beginPath();
+        ctx.arc(bullet.x - 1.5, bullet.y - 1.5, 1.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+
+  private drawRings(ctx: CanvasRenderingContext2D): void {
+    for (const ring of this.rings) {
+      const alpha = Math.max(0, ring.life / ring.maxLife);
+      ctx.strokeStyle = withAlpha(ring.color, alpha * 0.85);
+      ctx.lineWidth = ring.width;
+      ctx.beginPath();
+      ctx.arc(ring.x, ring.y, Math.max(1, ring.radius), 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+
+  private drawParticles(ctx: CanvasRenderingContext2D): void {
+    for (const particle of this.particles) {
+      const alpha = Math.max(0, particle.life / particle.maxLife);
+      ctx.fillStyle = withAlpha(particle.color, alpha);
+      ctx.beginPath();
+      ctx.arc(particle.x, particle.y, particle.size * (0.5 + alpha * 0.6), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  private drawScreenEffects(ctx: CanvasRenderingContext2D): void {
+    const { palette } = this;
+    const vignette = ctx.createRadialGradient(VIEW_W / 2, VIEW_H / 2, VIEW_H * 0.42, VIEW_W / 2, VIEW_H / 2, VIEW_W * 0.68);
+    vignette.addColorStop(0, withAlpha(palette.shadow, 0));
+    vignette.addColorStop(1, withAlpha(palette.shadow, 0.42));
+    ctx.fillStyle = vignette;
+    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+
+    if (this.damageFlash > 0.01) {
+      const gradient = ctx.createRadialGradient(VIEW_W / 2, VIEW_H / 2, VIEW_H * 0.25, VIEW_W / 2, VIEW_H / 2, VIEW_W * 0.7);
+      gradient.addColorStop(0, withAlpha(palette.danger, 0));
+      gradient.addColorStop(1, withAlpha(palette.danger, this.damageFlash * 0.5));
+      ctx.fillStyle = gradient;
+      ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+    }
+    if (this.lightFlash > 0.01) {
+      ctx.fillStyle = withAlpha(palette.light, this.lightFlash * 0.22);
+      ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+    }
+  }
+
+  private drawStick(ctx: CanvasRenderingContext2D, stick: StickOverlay, color: string): void {
+    const { palette } = this;
+    ctx.strokeStyle = withAlpha(palette.ink, 0.45);
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(stick.x, stick.y, 46, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = withAlpha(palette.panel, 0.55);
+    ctx.beginPath();
+    ctx.arc(stick.x, stick.y, 44, 0, Math.PI * 2);
+    ctx.fill();
+    const length = Math.hypot(stick.dx, stick.dy);
+    const limit = length > 42 ? 42 / length : 1;
+    const knobX = stick.x + stick.dx * limit;
+    const knobY = stick.y + stick.dy * limit;
+    ctx.fillStyle = withAlpha(color, 0.85);
+    ctx.beginPath();
+    ctx.arc(knobX, knobY, 20, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = withAlpha(palette.ink, 0.6);
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+
+  private drawTouchOverlay(ctx: CanvasRenderingContext2D): void {
+    if (!this.touch.left && !this.touch.right) return;
+    // Sticks are drawn in CSS pixels so they stay usable in the mobile letterbox bands.
+    ctx.save();
+    ctx.setTransform(
+      this.canvas.width / Math.max(1, this.canvas.clientWidth),
+      0,
+      0,
+      this.canvas.height / Math.max(1, this.canvas.clientHeight),
+      0,
+      0,
+    );
+    if (this.touch.left) this.drawStick(ctx, this.touch.left, this.palette.player);
+    if (this.touch.right) this.drawStick(ctx, this.touch.right, this.palette.accent);
+    ctx.restore();
+  }
+}

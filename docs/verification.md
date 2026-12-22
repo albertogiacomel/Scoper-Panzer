@@ -1,0 +1,120 @@
+# Verifica - Scoper Panzer
+
+Data: 2026-12-22 (UTC). Ambiente: Windows, Node v27.0.0-alpha.0, npm 12.2.3, Microsoft Edge headless (`C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe`), Playwright 1.64.1, TypeScript 5.8.2. Working directory dei comandi: `C:\Users\albyw\projects\source\Scoper-Panzer`.
+
+## 1. Build
+
+Comando: `npm run build` (equivale a `node scripts/build.js`).
+
+```
+PASS videogames-kit 0.3.0: 17 files verified (66682 bytes), source 5b7b3285fe33
+Build verified: 28 static files, 193888 bytes (11 app files), budget 600000 bytes
+  dist entrypoint: dist/index.html · sha256 6d4dac7a0972f109
+```
+
+- Il manifest vendorizzato (`vendor/videogames-kit/manifest.json`) corrisponde al commit `5b7b3285fe33108cfac38b8229b72ac12cba9f21` con `dirty: false`; ogni build esegue `node scripts/vendor-kit.js --check` e fallisce su hash, versione o file non gestiti.
+- `tsc -p tsconfig.json` in modalità strict con `noUncheckedIndexedAccess`, `NodeNext`, output `dist/js/`; ogni file `.js` di `dist/` passa `node --check`.
+- Budget statico: 193.888 byte su 600.000 (32,3%). `index.html` non carica risorse http(s) esterne; il controllo fallisce in caso contrario.
+- Ottimizzazione: `build.js` legge i file e verifica `node --check` in parallelo (pool limitato a 8 worker) invece che in sequenza; l'output è identico (stesso conteggio byte e sha256).
+- Nessun file del kit è stato modificato: il limite `colorblind` dello `SettingsStore` del kit è risolto lato consumer in `src/settings.ts` (vedi punto 4).
+
+## 2. Test unitari
+
+Comando: `npm test` (`node scripts/build.js && node --test tests`). Esito: **33/33 pass**.
+
+- `tests/serve.test.mjs` (2 test): il server statico serve file con MIME corretto, HEAD senza body e index delle directory (con e senza slash finale); rifiuta metodi non GET/HEAD (405 + `allow`), URL malformati o con byte nullo (400), path traversal anche percent-encoded (403) e file mancanti (404).
+
+- `tests/settings.test.mjs` (7 test): default del kit + profilo Scoper, persistenza e ricarica di `theme=colorblind` (store consumer che colma il limite del kit), notifica solo su modifica reale, rifiuto di patch/valori invalidi, migrazione legacy `scoper_panzer_settings` con tema `colorblind` e chiave vecchia conservata, versione futura mai sovrascritta, fallback `memory` con errori di lettura/scrittura segnalati, reset ai default.
+- `tests/save.test.mjs` (8 test): chiave versionata `ag-games:scoper-panzer:progress:v1`, persistenza e riapertura, fallback `memory` con storage che lancia (e mantenimento in sessione), salvataggio invalido segnalato e sostituito, versione futura `v2` mai sovrascritta (`RangeError`, payload identico byte per byte), migrazione legacy `scoper_panzer_best` con chiave vecchia conservata, valore legacy non numerico, validazione di forma (`isProgress`) e `mergeProgress` (massimi, contatore partite, record solo con punteggio strettamente superiore, input non finiti).
+- `tests/sim.test.mjs` (16 test): avvio deterministico e vite per difficoltà, composizione ondate, determinismo su 900 passi con stesso seed/input, collisioni con ostacoli e bordi, cono del faro con raggio/angolo/linea di vista, rivelazione nel fascio, scadenza della rivelazione, uccisione con combo ×2 e ricarica, reset combo dopo 4 s, sonar (rivelazione entro 500, distruzione proiettili entro 170, rispetto dei propri colpi, cooldown), pickup (cura, eccesso convertito in punti, fuoco rapido, bengala, scadenza), danno nemico con invulnerabilità e congelamento a game over, pulizia ondata con bonus + avvio ondata successiva e cura di 1, spawn lontano dal giocatore e fuori dagli ostacoli, raffica a 3 colpi del corazzato.
+
+## 3. Test end-to-end nel browser
+
+Comando: `npm run test:browser` (`node scripts/build.js && node scripts/browser-test.js`). Esito: **30/30 controlli superati**, 13 screenshot in `artifacts/`, report macchina in `artifacts/report.json`.
+
+Ambiente del test: server statico locale `scripts/serve.js` su `127.0.0.1` (porta effimera), Edge headless via Playwright; nessuna richiesta esterna, nessuna risposta = 400, nessun errore di pagina, nessun errore di console.
+
+Controlli superati:
+
+1. Boot: `window.__scoperReady` in ~0,2 s; titolo "Scoper Panzer — svela i panzer nascosti"; overlay iniziale attivo; stato salvataggio `empty`; CTA "Inizia la missione" abilitata.
+2. Layout 1280×800: HUD 6 colonne uguali su 1 riga (scarto larghezze 0 px), guida 4 card su 1 riga (scarto 0 px), nessun overflow orizzontale, nessun elemento oltre il viewport.
+3. Layout 390×844: HUD 2 colonne × 3 righe, guida 1 colonna × 4 righe, nessun overflow.
+4. Layout 320×640: HUD 2 colonne × 3 righe, guida 1 colonna × 4 righe, nessun overflow.
+5. Avvio partita: hp 4/4, ondata 1, 4 panzer in coda.
+6. Movimento tastiera reale: D +108,5 px, A -101,5 px (blocco sul bordo/ostacolo verificato anche nei test unitari).
+7. Mouse: movimento sul canvas + pressione del tasto sinistro → `shots=1`.
+8. Sonar con E: cooldown 4,87 s, testo di stato "Sonar in ricarica · 4.9s".
+9. Schermata di gioco: 5 nemici svelati, faro e anelli sonar visibili (`artifacts/04-playing.png`).
+10. Mira con mouse su un bersaglio reale e uccisione: `kills 0→1`, `score 0→100`, HUD 100, combo ×1.
+11. Pausa con Esc: overlay visibile, motivi lifecycle `[manual]`, posizione/colpi/punteggio congelati dopo 450 ms; screenshot `05-pause.png`.
+12. Ripresa con Esc: overlay nascosto, motivi lifecycle vuoti.
+13. Dialog impostazioni dal kit: `dialogOpen=true`, motivi lifecycle `[settings]`, nessun overlay di pausa manuale.
+14. Tema scuro dal kit: `themeSetting=dark`, `data-ag-theme=dark`, `html.dark=true`; screenshot `06-settings-dark.png`.
+15. Lingua inglese dal kit: etichetta HUD "Score", dialog localizzato.
+16. Tema colorblind dal kit: `themeSetting=colorblind`, `data-ag-theme=colorblind`, `html.dark=false`, sfondo root `rgb(238, 243, 248)`, palette canvas `--sp-ground:#eef3f8`, selettore su `colorblind`, valore persistito in `ag-games:scoper-panzer:settings:v1`, stato dialog "Preferences saved on this device."; screenshot `06b-settings-colorblind.png`.
+17. Persistenza impostazioni: dopo il ritorno a tema scuro e lingua italiana, `ag-games:scoper-panzer:settings:v1` contiene `theme: "dark"`.
+18. Chiusura dialog con Esc: `dialogOpen=false`, motivi lifecycle vuoti, gioco riavviato.
+19. Game over (dopo aver esposto il panzer a una squadriglia di scout svelati): overlay finale visibile, punteggio overlay = simulazione (100), record 100, `runs=1`, `saveStatus=persistent`, payload `{version:1,data:{bestScore:100,...}}` in `ag-games:scoper-panzer:progress:v1`, badge "Nuovo record!"; screenshot `07-gameover.png`.
+20. Riprova: nuova partita con hp 4/4, ondata 1, punteggio 0, record conservato.
+21. Secondo game over → "Torna al menu": fase `menu`, overlay iniziale visibile, focus sul pulsante di avvio.
+22. Avvio da tastiera: Enter sul pulsante focalizzato avvia una partita nuova.
+23. Pausa con P → "Ricomincia": nuova partita in esecuzione, overlay nascosto, motivo manuale rimosso.
+24. Pausa → "Impostazioni": dialog aperto con motivi `[manual, settings]`; screenshot `08-pause-settings.png`; Esc chiude il dialog e torna all'overlay di pausa manuale.
+25. "Riprendi": pausa manuale rimossa, overlay nascosto.
+26. Fullscreen dal pulsante del kit (Fullscreen API nativa attiva): `body.fullscreen-mode` presente, brand dell'header e sezione "Come si gioca" nascosti, HUD visibile, controlli del kit raggiungibili, riga controlli sopra l'HUD senza sovrapposizioni, stage 1250×541 (canvas 1248×539), canvas interamente nel viewport, nessuno scroll di pagina né overflow orizzontale; screenshot `12-fullscreen.png`.
+27. Uscita dal fullscreen: classe rimossa, header e guida di nuovo visibili.
+28. Nessun errore di pagina, nessun errore di console, nessuna risposta HTTP = 400, nessuna richiesta esterna (solo `http://127.0.0.1:<porta>`).
+29. Contesto mobile 390×844 touch, tema di sistema scuro: layout HUD 2 colonne/guida 1 colonna, canvas 330×437, nessun overflow; screenshot `09-mobile-start.png`.
+30. Tocchi reali sintetizzati via CDP: tap su "Inizia la missione" avvia la partita (screenshot `10-mobile-playing.png`); trascinamento con stick sinistro → panzer spostato a destra di ~116 px; trascinamento con stick destro → 2 colpi sparati (screenshot `11-mobile-touch.png`). Pulsante Pausa alto = 44 px.
+
+Screenshot prodotti in `artifacts/`: `01-start-1280.png`, `02-start-390.png`, `03-start-320.png`, `04-playing.png`, `05-pause.png`, `06-settings-dark.png`, `06b-settings-colorblind.png`, `07-gameover.png`, `08-pause-settings.png`, `09-mobile-start.png`, `10-mobile-playing.png`, `11-mobile-touch.png`, `12-fullscreen.png`.
+
+Scenari preparati dall'hook di debug (solo localhost): i nemici svelati usati per verificare uccisione/punteggio e le due sequenze di game over. Movimento, mira, sparo, sonar, pausa, dialog, temi, lingua, salvataggi, retry, menu e touch passano tutti dai percorsi reali di DOM/input.
+
+## 4. Limite colorblind del kit risolto lato consumer (kit non modificato)
+
+`SettingsDialog` del kit 0.3.0 (`vendor/videogames-kit/src/ui.js`) genera per il campo `theme` le opzioni `system`, `light`, `dark`, `colorblind`, e i CSS del kit includono `[data-ag-theme=colorblind]`. Lo `SettingsStore` del kit (`vendor/videogames-kit/src/storage.js`) valida però solo `system/light/dark`: selezionando `colorblind` l'update lancia `TypeError: Unknown setting or invalid value`.
+
+Fix senza toccare il kit:
+
+- `src/settings.ts` espone `createScoperSettings`, che riusa `VersionedStore`, `SETTINGS_DEFAULTS`, `getGameProfile` e le migrazioni del kit ma valida il tema contro `system/light/dark/colorblind` e usa la stessa chiave versionata `ag-games:scoper-panzer:settings:v1`.
+- `src/main.ts` passa questo store a `GameUIController` (cast tipato documentato perché `integration.d.ts` del kit 0.3.0 dichiara `SettingsStore`).
+- `styles.css` aggiunge lo sfondo root per `[data-ag-theme='colorblind']` e il colore del badge vite; la palette canvas `[data-ag-theme='colorblind'] .stage` era già presente.
+- Verificato in unità (persistenza/ricarica, migrazione legacy, valori invalidi, versione futura) e nell'E2E: selezione accettata, tema applicato, stato "Preferences saved on this device.", persistito, nessun errore di console.
+- Quando il kit upstream accetterà `colorblind`, `src/settings.ts` potrà essere rimosso e si potrà tornare a `getGameSettings`.
+
+## 5. Limiti e voci non verificate
+
+- Gamepad: codice presente (stick sinistro/destro, RT/RB, B, Start) ma nessun pad fisico collegato in headless → UNVERIFIED.
+- Schermo intero: verificato in Edge headless con Fullscreen API nativa (header e guida fuori dal layout, mappa a tutto viewport, controlli raggiungibili). Il fallback CSS (`ag-fullscreen`, quando la Fullscreen API è negata) non è testato su hardware reale → UNVERIFIED.
+- Audio: `AudioManager.unlock()` e `tone()` sono invocati sugli eventi di gioco e la musica parte solo a partita attiva e non in pausa; l'output sonoro non è verificabile in headless → UNVERIFIED.
+- Il test browser locale usa l'hook di debug (solo localhost) per scenari deterministici; la verifica live sul dominio pubblico copre boot, asset, avvio partita e console senza hook di debug.
+- Touch verificato con eventi sintetizzati via CDP in Edge headless, non su dispositivo fisico.
+
+## 6. Deploy live (Cloudflare Pages) e repository GitHub
+
+Data: 2026-12-22 (UTC).
+
+### Cloudflare Pages
+
+- Progetto Pages: `scoper-panzer` (account Cloudflare `291702df...`, produzione `main`), sottodominio `scoper-panzer.pages.dev`.
+- Deploy: `wrangler@4.151.3 pages deploy dist --project-name=scoper-panzer --branch=main --commit-dirty=true` → ultimo deployment `https://7e549562.scoper-panzer.pages.dev` (28 file totali, 1 caricato perché gli altri erano invariati), stage `deploy` `success`.
+- Dominio: `panzer.giacomel.info` collegato al progetto Pages (`status=active`, verifica `active`, validazione `active`); record DNS `CNAME panzer.giacomel.info → scoper-panzer.pages.dev`, `proxied=true`.
+- Regola firewall di zona `http_request_firewall_custom` "Block unconfigured wildcard hostnames": aggiunto `panzer.giacomel.info` all'allowlist degli host configurati (senza questa modifica il traffico su `panzer.giacomel.info` veniva bloccato con HTTP 403 "Sorry, you have been blocked").
+- Credenziali Cloudflare lette dall'env gestito (`qwenpaw env list --raw`) dentro gli script, mai stampate; header Global API Key usati solo lato API e variabili passate a Wrangler.
+
+### Verifica live (`npm run test:live`)
+
+Comando: `node scripts/live-check.js` (Edge headless via Playwright su `https://panzer.giacomel.info/`, rieseguito dopo l'aggiornamento fullscreen). Esito: **5/5 controlli superati**, screenshot `artifacts/live-playing.png`, report `artifacts/live-report.json`.
+
+1. HTTPS: `status=200`, `content-type=text/html; charset=utf-8`, `server=cloudflare`.
+2. Boot live: titolo "Scoper Panzer — svela i panzer nascosti", `lang=it`, canvas 1104×689, `window.__scoperReady=true`, `window.__scoperDebug=undefined` (hook assente fuori da localhost), nessun banner di errore.
+3. Asset: 25 risorse caricate, tutte same-origin su `panzer.giacomel.info`.
+4. Avvio partita: clic su "Inizia la missione" → overlay iniziale nascosto, HUD ondata `1`, vite `♥♥♥♥`, canvas con 301 colori distinti (rendering attivo).
+5. Pulizia: nessun errore di console, nessun errore di pagina, nessuna richiesta fallita.
+
+### Repository GitHub
+
+- Creato il repository pubblico `https://github.com/albertogiacomel/Scoper-Panzer` (account `albertogiacomel`).
+- Working copy locale inizializzata (`git init -b main`, remote `origin = https://github.com/albertogiacomel/Scoper-Panzer.git`), file accodati con `git add -A`.
+- **Commit/push non eseguiti:** le regole di permesso locali negano `git commit` e `git push` (`Permission denied: shell`). Il repository remoto resta quindi vuoto finché non viene eseguito un push manuale (`git commit` + `git push -u origin main`); le regole non sono state aggirate.

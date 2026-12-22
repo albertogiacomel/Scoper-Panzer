@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#1b2430" />
+    <meta
+      name="description"
+      content="Scoper Panzer: arcade top-down in cui accendi il faro, sveli i panzer mimetici e difendi la linea. Gratis nel browser, senza dipendenze esterne."
+    />
+    <title>Scoper Panzer — svela i panzer nascosti</title>
+    <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="./vendor/videogames-kit/styles/game-ui.css" />
+    <link rel="stylesheet" href="./vendor/videogames-kit/styles/integration.css" />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div id="app" class="ag-game">
+      <div class="sp-shell ag-shell">
+        <header class="sp-topbar ag-topbar">
+          <div class="sp-brand">
+            <img class="sp-logo" src="./icon.svg" width="44" height="44" alt="" />
+            <div class="sp-brand-text">
+              <p class="sp-kicker" data-i18n="kicker">RICOGNIZIONE CORAZZATA</p>
+              <h1 class="sp-title ag-title" data-i18n="title">Scoper Panzer</h1>
+            </div>
+          </div>
+          <div id="kit-controls" class="sp-kit-mount ag-kit-mount"></div>
+        </header>
+
+        <main class="sp-main">
+          <section class="sp-hud ag-panel" aria-label="Stato della partita" data-i18n-aria="hudAria">
+            <div class="sp-hud-grid">
+              <div class="sp-stat">
+                <span class="sp-stat-label" data-i18n="score">Punti</span>
+                <strong id="hud-score">0</strong>
+              </div>
+              <div class="sp-stat">
+                <span class="sp-stat-label" data-i18n="best">Record</span>
+                <strong id="hud-best">0</strong>
+              </div>
+              <div class="sp-stat">
+                <span class="sp-stat-label" data-i18n="wave">Ondata</span>
+                <strong id="hud-wave">1</strong>
+              </div>
+              <div class="sp-stat">
+                <span class="sp-stat-label" data-i18n="enemies">Panzer</span>
+                <strong id="hud-enemies">0</strong>
+              </div>
+              <div class="sp-stat">
+                <span class="sp-stat-label" data-i18n="combo">Combo</span>
+                <strong id="hud-combo">×1</strong>
+              </div>
+              <div class="sp-stat">
+                <span class="sp-stat-label" data-i18n="vite">Vite</span>
+                <strong id="hud-vite" class="sp-vite">♥♥♥♥</strong>
+              </div>
+            </div>
+          </section>
+
+          <section class="sp-stage-panel ag-panel">
+            <div class="stage" id="stage">
+              <canvas
+                id="game"
+                class="ag-touch"
+                width="960"
+                height="600"
+                tabindex="0"
+                role="application"
+                aria-label="Campo di battaglia. Usa WASD o frecce per muoverti, il mouse per mirare, clic o Spazio per sparare, E per il sonar."
+                data-i18n-aria="canvasAria"
+                aria-describedby="guide-title"
+              ></canvas>
+
+              <div id="overlay-start" class="sp-overlay" role="dialog" aria-modal="false" aria-labelledby="start-title">
+                <div class="sp-start-grid">
+                  <div class="sp-card sp-card--start">
+                    <p class="sp-card-kicker" data-i18n="startKicker">MISSIONE NOTTURNA · ARCADE</p>
+                    <h2 id="start-title" class="sp-card-title" data-i18n="startTitle">Accendi il faro. Scopri chi si nasconde.</h2>
+                    <p class="sp-card-lead" data-i18n="startLead">
+                      I panzer nemici sono mimetici: nel buio vedi solo un fruscio. Inquadrali con il fascio di luce o lancia un
+                      sonar, poi colpisci prima che spariscano di nuovo.
+                    </p>
+                    <ul class="sp-tips">
+                      <li data-i18n="startTip1">Muovi il panzer con WASD o le frecce</li>
+                      <li data-i18n="startTip2">Mira col mouse, spara con clic o Spazio</li>
+                      <li data-i18n="startTip3">Sonar con E o clic destro: svela e respinge i colpi</li>
+                      <li class="sp-touch-note" data-i18n="startTipTouch">
+                        Su touch: stick sinistro per muoverti, destro per mirare e sparare
+                      </li>
+                    </ul>
+                    <div class="sp-start-meta">
+                      <span id="start-difficulty" class="sp-chip">Difficoltà: Standard</span>
+                      <span id="start-best" class="sp-meta-text">Nessun record: tocca a te.</span>
+                    </div>
+                    <button id="btn-start" class="ag-button ag-button--primary sp-cta" type="button" disabled data-i18n="loading">
+                      Preparazione del campo…
+                    </button>
+                    <p id="start-save" class="sp-save-note">I record verranno salvati dopo la prima partita.</p>
+                    <p id="boot-error" class="sp-error" role="alert" hidden></p>
+                  </div>
+                </div>
+              </div>
+
+              <div id="overlay-pause" class="sp-overlay" role="dialog" aria-modal="false" aria-labelledby="pause-title" hidden>
+                <div class="sp-card sp-card--compact">
+                  <p class="sp-card-kicker" data-i18n="pauseKicker">PAUSA</p>
+                  <h2 id="pause-title" class="sp-card-title" data-i18n="pauseTitle">Campo in attesa</h2>
+                  <p class="sp-card-lead" data-i18n="pauseLead">Il faro è spento, i panzer restano fermi. Riprendi quando vuoi.</p>
+                  <div class="sp-actions">
+                    <button id="btn-resume" class="ag-button ag-button--primary" type="button" data-i18n="resume">Riprendi</button>
+                    <button id="btn-restart" class="ag-button" type="button" data-i18n="restart">Ricomincia</button>
+                    <button id="btn-pause-settings" class="ag-button ag-button--quiet" type="button" data-i18n="pauseSettings">
+                      Impostazioni
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div id="overlay-over" class="sp-overlay" role="dialog" aria-modal="false" aria-labelledby="over-title" hidden>
+                <div class="sp-card sp-card--compact">
+                  <p class="sp-card-kicker" data-i18n="overKicker">MISSIONE TERMINATA</p>
+                  <h2 id="over-title" class="sp-card-title" data-i18n="overTitle">Il panzer è stato colpito</h2>
+                  <p class="sp-card-lead" data-i18n="overLead">
+                    La linea ha ceduto. Ricarica e riprova: il faro si accende di nuovo.
+                  </p>
+                  <dl class="sp-results">
+                    <div class="sp-result">
+                      <dt data-i18n="overScore">Punteggio</dt>
+                      <dd id="over-score">0</dd>
+                    </div>
+                    <div class="sp-result">
+                      <dt data-i18n="overWave">Ondata raggiunta</dt>
+                      <dd id="over-wave">1</dd>
+                    </div>
+                    <div class="sp-result">
+                      <dt data-i18n="overKills">Panzer neutralizzati</dt>
+                      <dd id="over-kills">0</dd>
+                    </div>
+                    <div class="sp-result">
+                      <dt data-i18n="overBest">Record personale</dt>
+                      <dd id="over-best">0</dd>
+                    </div>
+                  </dl>
+                  <p id="over-new-record" class="sp-record" hidden data-i18n="newRecord">Nuovo record!</p>
+                  <div class="sp-actions">
+                    <button id="btn-retry" class="ag-button ag-button--primary" type="button" data-i18n="retry">Riprova</button>
+                    <button id="btn-menu" class="ag-button ag-button--quiet" type="button" data-i18n="menu">Torna al menu</button>
+                  </div>
+                </div>
+              </div>
+
+              <div id="banner" class="sp-banner" role="status" aria-live="polite" hidden></div>
+            </div>
+
+            <div class="sp-stagebar">
+              <div class="sp-stage-actions">
+                <button id="btn-pause" class="ag-button" type="button" disabled>
+                  <span aria-hidden="true">Ⅱ</span>
+                  <span data-i18n="pause">Pausa</span>
+                </button>
+                <button id="btn-pulse" class="ag-button ag-button--primary" type="button" disabled>
+                  <span aria-hidden="true">◉</span>
+                  <span data-i18n="sonar">Sonar</span>
+                </button>
+              </div>
+              <p id="sonar-status" class="sp-stage-note" role="status" aria-live="off">Sonar pronto · E</p>
+            </div>
+          </section>
+
+          <section class="sp-guide ag-panel" aria-labelledby="guide-title">
+            <h2 id="guide-title" class="sp-section-title" data-i18n="guideTitle">Come si gioca</h2>
+            <div class="sp-guide-grid">
+              <article class="sp-guide-card">
+                <h3 data-i18n="guideKeyboardTitle">Tastiera</h3>
+                <p data-i18n="guideKeyboardBody">
+                  WASD o frecce per muoverti. Col mouse miri, con clic o Spazio spari. E lancia il sonar, Esc o P mettono in
+                  pausa.
+                </p>
+              </article>
+              <article class="sp-guide-card">
+                <h3 data-i18n="guideMouseTitle">Mouse</h3>
+                <p data-i18n="guideMouseBody">
+                  Muovi il puntatore per girare la torretta. Tieni premuto il tasto sinistro per sparare; il destro lancia il
+                  sonar.
+                </p>
+              </article>
+              <article class="sp-guide-card">
+                <h3 data-i18n="guideTouchTitle">Touch</h3>
+                <p data-i18n="guideTouchBody">
+                  Trascina a sinistra per muoverti, a destra per mirare e sparare. Il pulsante Sonar respinge i colpi vicini.
+                </p>
+              </article>
+              <article class="sp-guide-card">
+                <h3 data-i18n="guidePadTitle">Gamepad</h3>
+                <p data-i18n="guidePadBody">
+                  Stick sinistro per muoverti, destro per mirare, RT o RB per sparare, B per il sonar, Start per la pausa.
+                </p>
+              </article>
+            </div>
+            <p class="sp-legend">
+              <strong data-i18n="legendLabel">Nel campo</strong>
+              <span data-i18n="legendBody">
+                Croce verde: riparazione. Stella: bengala che svela tutti i panzer. Fulmine: fuoco rapido. I cerchi tratteggiati
+                tradiscono un panzer nascosto.
+              </span>
+            </p>
+          </section>
+        </main>
+
+        <footer class="sp-footer">
+          <span data-i18n="footerCredit">Un esperimento di Alberto Giacomel</span>
+          <span data-i18n="footerPrivacy">
+            Nessuna risorsa esterna, nessun tracciamento. Preferenze e record restano in questo browser.
+          </span>
+        </footer>
+      </div>
+    </div>
+    <noscript>
+      <p style="padding: 24px; font-family: system-ui, sans-serif">
+        Scoper Panzer richiede JavaScript per funzionare. Attiva JavaScript e ricarica la pagina.
+      </p>
+    </noscript>
+    <script type="module" src="./js/main.js"></script>
+  </body>
+</html>
