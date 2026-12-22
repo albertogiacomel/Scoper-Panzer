@@ -485,36 +485,68 @@ export class Renderer {
   private drawObstacles(ctx: CanvasRenderingContext2D, obstacles: readonly Obstacle[]): void {
     const { palette } = this;
     for (const obstacle of obstacles) {
-      ctx.fillStyle = palette.shadow;
+      const { x, y, w, h } = obstacle;
+      const radius = 10;
+      // Drop shadow.
+      ctx.fillStyle = withAlpha(palette.shadow, 0.55);
       ctx.beginPath();
-      ctx.roundRect(obstacle.x + 5, obstacle.y + 8, obstacle.w, obstacle.h, 12);
+      ctx.roundRect(x + 4, y + 7, w, h, radius);
       ctx.fill();
+      // Edge ring gives the block thickness.
+      ctx.fillStyle = palette.wallEdge;
+      ctx.beginPath();
+      ctx.roundRect(x - 2, y - 2, w + 4, h + 4, radius + 2);
+      ctx.fill();
+      // Face.
       ctx.fillStyle = palette.wall;
       ctx.beginPath();
-      ctx.roundRect(obstacle.x, obstacle.y, obstacle.w, obstacle.h, 10);
+      ctx.roundRect(x, y, w, h, radius);
       ctx.fill();
-      ctx.strokeStyle = palette.wallEdge;
-      ctx.lineWidth = 2;
-      ctx.stroke();
       ctx.save();
       ctx.beginPath();
-      ctx.roundRect(obstacle.x, obstacle.y, obstacle.w, obstacle.h, 10);
+      ctx.roundRect(x, y, w, h, radius);
       ctx.clip();
+      // Diagonal hatching.
       ctx.strokeStyle = withAlpha(palette.wallEdge, 0.22);
       ctx.lineWidth = 2;
       ctx.beginPath();
-      for (let x = obstacle.x - obstacle.h; x < obstacle.x + obstacle.w; x += 16) {
-        ctx.moveTo(x, obstacle.y + obstacle.h);
-        ctx.lineTo(x + obstacle.h, obstacle.y);
+      for (let hx = x - h; hx < x + w; hx += 16) {
+        ctx.moveTo(hx, y + h);
+        ctx.lineTo(hx + h, y);
       }
       ctx.stroke();
+      // Inner shade at the bottom sells the depth.
+      const shade = ctx.createLinearGradient(0, y + h * 0.5, 0, y + h);
+      shade.addColorStop(0, withAlpha(palette.shadow, 0));
+      shade.addColorStop(1, withAlpha(palette.shadow, 0.45));
+      ctx.fillStyle = shade;
+      ctx.fillRect(x, y + h * 0.5, w, h * 0.5);
       ctx.restore();
+      // Top highlight.
       ctx.strokeStyle = withAlpha(palette.light, 0.35);
       ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.moveTo(obstacle.x + 8, obstacle.y + 4);
-      ctx.lineTo(obstacle.x + obstacle.w - 8, obstacle.y + 4);
+      ctx.moveTo(x + 8, y + 4);
+      ctx.lineTo(x + w - 8, y + 4);
       ctx.stroke();
+      // Corner rivets on blocks big enough to carry them.
+      if (w > 40 && h > 40) {
+        for (const [rx, ry] of [
+          [x + 8, y + 8],
+          [x + w - 8, y + 8],
+          [x + 8, y + h - 8],
+          [x + w - 8, y + h - 8],
+        ] as const) {
+          ctx.fillStyle = withAlpha(palette.light, 0.32);
+          ctx.beginPath();
+          ctx.arc(rx, ry, 1.6, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = withAlpha(palette.ink, 0.35);
+          ctx.beginPath();
+          ctx.arc(rx + 0.6, ry + 0.6, 1.1, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
     }
   }
 
@@ -866,9 +898,11 @@ export class Renderer {
 
   private drawScreenEffects(ctx: CanvasRenderingContext2D): void {
     const { palette } = this;
+    // Screen effects are in canvas pixels: drop the world transform left by render().
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
     // The canvas can be larger than the 960×600 logical view (fullscreen, phone
-    // landscape, tall mobile box): screen effects must cover the real canvas and be
-    // centred on it, otherwise their rectangular edges show around the player.
+    // landscape, tall mobile box): cover the real canvas and centre on it, otherwise
+    // the rectangular edge of the effects shows around the player.
     const width = this.canvas.width;
     const height = this.canvas.height;
     const cx = width / 2;
