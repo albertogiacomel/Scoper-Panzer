@@ -61,7 +61,7 @@ npm run sync:kit     # ri-vendorizza il kit da ../videogames-kit (solo se il kit
 | --- | --- |
 | `src/sim.ts` | Simulazione pura e deterministica (nessun DOM, nessun timer): `createGame`, `stepGame`, `spawnEnemy`, `revealEnemy`, `drainEvents`, RNG mulberry32 nello stato. Mondo 1600×1000, vista logica 960×600, passo fisso 60 Hz. |
 | `src/environment.ts` | Sei ambientazioni (deserto, montagna, mare, bosco, città, orbita) con palette chiara/scura, selezione per ondata e hash deterministico per le texture. Dati puri, nessun DOM. |
-| `src/renderer.ts` | Canvas 2D con letterbox uniforme (nessuna deformazione tra desktop e mobile), palette letta dalle variabili CSS `--sp-*`, particelle, anelli sonar, scie, scosse e flash (ridotti con `motion=reduced`). |
+| `src/renderer.ts` | Canvas 2D con letterbox uniforme (nessuna deformazione tra desktop e mobile), palette letta dalle variabili CSS `--sp-*`, texture del terreno procedurale (fBm tileable) generata al primo uso e cachata, tracce dei cingoli per terreno, particelle, anelli sonar, scie, scosse e flash (ridotti con `motion=reduced`). |
 | `src/save.ts` | Progressi su `VersionedStore` del kit (`bestScore`, `bestWave`, `runs`), con validazione, migrazione legacy e protezione dalle versioni future. |
 | `src/settings.ts` | Store impostazioni consumer su `VersionedStore`/profilo kit: stesse chiavi e migrazioni, tema `colorblind` incluso e persistito. |
 | `src/strings.ts` | Cataloghi testuali italiano/inglese (scritti solo con `textContent`). |
