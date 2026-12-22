@@ -1,4 +1,4 @@
-// Pure, deterministic simulation for Scoper Panzer. No DOM, no timers, no randomness outside `state.rng`.
+// Pure, deterministic simulation for Scope Panzer. No DOM, no timers, no randomness outside `state.rng`.
 
 export const WORLD_W = 1600;
 export const WORLD_H = 1000;

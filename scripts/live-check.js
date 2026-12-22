@@ -68,7 +68,7 @@ try {
     })(),
     bootErrorHidden: document.getElementById('boot-error').hidden,
   }));
-  assert(boot.title === 'Scoper Panzer — svela i panzer nascosti', `title mismatch: ${boot.title}`);
+  assert(boot.title === 'Scope Panzer — svela i panzer nascosti', `title mismatch: ${boot.title}`);
   assert(boot.ready && boot.bootErrorHidden, 'boot must succeed without error banner');
   assert(boot.debugHook === 'undefined', 'debug hook must not exist off localhost');
   assert(boot.startVisible && !boot.startDisabled && /Inizia la missione/i.test(boot.startLabel ?? ''), `start CTA not ready: ${boot.startLabel}`);

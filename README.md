@@ -1,6 +1,6 @@
-# Scoper Panzer
+# Scope Panzer
 
-Arcade top-down notturno nel browser: i panzer nemici sono mimetici e nel buio si intuiscono solo dai cerchi tratteggiati e da qualche sbuffo di polvere. Accendi il faro della torretta o lancia un impulso sonar per svelarli, poi colpisci prima che spariscano di nuovo. Ondate infinite, combo a moltiplicatore fino a ×5, potenziamenti e tre difficoltà.
+Arcade top-down notturno nel browser, più una variante a carte che gioca le regole originali dell'omonimo gioco da tavolo. Nell'arcade i panzer nemici sono mimetici e nel buio si intuiscono solo dai cerchi tratteggiati e da qualche sbuffo di polvere: accendi il faro della torretta o lancia un impulso sonar per svelarli, poi colpisci prima che spariscano di nuovo. Ondate infinite, combo a moltiplicatore fino a ×5, potenziamenti e tre difficoltà. Dalla schermata iniziale puoi invece aprire **Battaglia nel bosco**, la variante a carte contro l'AI.
 
 Nessuna risorsa esterna, nessun tracciamento: preferenze e record restano nel browser.
 
@@ -29,6 +29,21 @@ Regole:
 - Potenziamenti lasciati dai nemici: croce verde = riparazione +1 (o +50 punti se pieni), stella = bengala che svela tutti per 4 s, fulmine = fuoco rapido per 6 s. Scadono dopo 14 s.
 - Difficoltà: `ricognizione` (5 vite), `standard` (4 vite), `assalto` (3 vite, nemici più veloci e frequenti).
 
+## Regole originali (variante a carte)
+
+Dal menu iniziale **Gioca con le regole originali** apre **Battaglia nel bosco**: una griglia 6×4 di carte bosco (scenario Skirmish) contro un avversario AI, seguendo il regolamento di Scope Panzer (Juan A. Nácher, Draco Ideas).
+
+- **Squadriglia**: scegli fino a 4 unità americane entro 12 punti dal mazzo del regolamento (M9 Bazooka, M1 AT Gun, M3 Stuart, M18 Hellcat, M4 Sherman ×2, M36 Jackson, M4A3E2 Jumbo, M26 Pershing). Ogni carta ha corazza, potenza di fuoco e costo in punti.
+- **Schieramento**: le unità partono nascoste nella tua riga di schieramento; puoi scambiare due carte prima di iniziare.
+- **Turni alternati** (inizia l'americano), una sola azione per turno:
+  - **Movimento** in un quadrato 2×2 che controlli completamente: riorganizzi le carte e nascondi di nuovo le tue unità.
+  - **Esplorazione** di un quadrato conteso: scopri le carte nemiche; se non ci sono unità nemiche conquisti il quadrato e puoi riorganizzarlo subito.
+  - **Cerca bersaglio**: scopri una carta nemica entro gittata 2 da una tua carta; se contiene un'unità puoi spararle.
+- **Tiro**: la mano si compone di 1 carta "mancato (gittata)" per esagono di distanza, 1 "mancato (corazza)" per punto corazza del bersaglio e 1 "colpo" per punto potenza di fuoco. Il difensore pesca una carta a caso: se è un colpo, l'unità è distrutta.
+- **Vittoria**: distruggi tutte le unità nemiche oppure controlla l'intera riga di schieramento avversaria con almeno una tua unità presente.
+- Regole avanzate incluse: correzione del tiro sugli attacchi consecutivi, corazza superiore (contro bersagli con corazza maggiore della tua potenza si spara solo a gittata 1), classi leggero/medio/pesante (un pesante non si muove il turno dopo aver sparato), profilo basso dello StuG III.
+- **Adattamenti digitali dichiarati**: i valori delle carte (corazza 0-3, potenza 1-3, punti) sono bilanciati per questa variante perché il regolamento descrive le regole ma non stampa i valori; scenario Skirmish 6×4; avversario AI; pareggio al 60° round se la battaglia non si sblocca. Regole avanzate non incluse: terreno (colline, laghi, montagne), linea di vista e bonus di altura, attacchi di fianco e alle spalle, imboscate, torretta aperta.
+
 ## Avvio e comandi
 
 Requisiti: Node ≥ 22.18 e npm. Per il test browser serve Microsoft Edge installato in `C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe` oppure `C:\Program Files\Microsoft\Edge\Application\msedge.exe` (il test cerca in questi due percorsi).
@@ -37,7 +52,7 @@ Requisiti: Node ≥ 22.18 e npm. Per il test browser serve Microsoft Edge instal
 npm install
 npm run dev          # build + server statico su http://127.0.0.1:4173
 npm run build        # verifica kit, tsc, copia statici in dist/, controllo sintassi e budget
-npm test             # build + 38 test unitari (simulazione, salvataggi, impostazioni, ambientazioni e server statico)
+npm test             # build + 61 test unitari (simulazione, variante a carte, salvataggi, impostazioni, ambientazioni e server statico)
 npm run test:browser # build + test end-to-end Edge headless con screenshot in artifacts/
 npm run test:live    # verifica il deploy pubblico https://panzer.giacomel.info/ con Edge headless
 npm run check:types  # solo tsc --noEmit
@@ -60,6 +75,9 @@ npm run sync:kit     # ri-vendorizza il kit da ../videogames-kit (solo se il kit
 | File | Ruolo |
 | --- | --- |
 | `src/sim.ts` | Simulazione pura e deterministica (nessun DOM, nessun timer): `createGame`, `stepGame`, `spawnEnemy`, `revealEnemy`, `drainEvents`, RNG mulberry32 nello stato. Mondo 1600×1000, vista logica 960×600, passo fisso 60 Hz. |
+| `src/board.ts` | Motore puro della variante a carte: campo 6×4, squadriglie, quadrati 2×2, occultamento, azioni (movimento, esplorazione, cerca bersaglio), mano di tiro, vittoria e condizioni di chiusura; RNG nello stato. |
+| `src/board-ai.ts` | Avversario euristico che usa solo le informazioni visibili (unità rivelate, controllo del bosco) e dispone le unità verso la riga nemica. |
+| `src/board-ui.ts` | Controller DOM della variante: griglia cliccabile, pannello azioni, diario di battaglia, composizione squadriglia e scambio carte. |
 | `src/environment.ts` | Sei ambientazioni (deserto, montagna, mare, bosco, città, orbita) con palette chiara/scura, selezione per ondata e hash deterministico per le texture. Dati puri, nessun DOM. |
 | `src/renderer.ts` | Canvas 2D con letterbox uniforme (nessuna deformazione tra desktop e mobile), palette letta dalle variabili CSS `--sp-*`, texture del terreno procedurale (fBm tileable) generata al primo uso e cachata, tracce dei cingoli per terreno, particelle, anelli sonar, scie, scosse e flash (ridotti con `motion=reduced`). |
 | `src/save.ts` | Progressi su `VersionedStore` del kit (`bestScore`, `bestWave`, `runs`), con validazione, migrazione legacy e protezione dalle versioni future. |
@@ -108,11 +126,12 @@ L'esito dell'ultima esecuzione (build, test unitari, test browser, misure di lay
 - Audio: i suoni sono sintetizzati via Web Audio dal kit e sbloccati al primo gesto; l'output udibile non è verificabile in headless (UNVERIFIED).
 - Touch: verificato con eventi touch sintetizzati via CDP in Edge headless, non su dispositivo fisico.
 - iOS/Edge su iPhone: layout landscape, safe-area, metadati e fallback fullscreen verificati in emulazione Edge headless (con `requestFullscreen` rifiutato simulato); non su iPhone/iPad reale → UNVERIFIED.
+- Variante a carte: implementate le regole base più alcune avanzate (vedi sopra). Le regole di terreno, linea di vista, fianco/retro e imboscate non sono incluse in questa versione; il mazzo unità usa valori adattati e non quelli stampati sulle carte fisiche.
 
 ## Deploy
 
-- **Live:** https://panzer.giacomel.info/ (Cloudflare Pages, progetto `scoper-panzer`, deploy diretto di `dist/`, 28 file).
+- **Live:** https://panzer.giacomel.info/ (Cloudflare Pages, progetto `scoper-panzer`, deploy diretto di `dist/`, 36 file).
 - **DNS:** CNAME `panzer.giacomel.info` → `scoper-panzer.pages.dev` proxied; il dominio custom del progetto Pages è `active`. La regola firewall di zona "Block unconfigured wildcard hostnames" include ora `panzer.giacomel.info`.
 - **Verifica live:** `npm run test:live` (5 controlli superati, screenshot `artifacts/live-playing.png`, report `artifacts/live-report.json`).
-- **GitHub:** repository pubblico [albertogiacomel/Scoper-Panzer](https://github.com/albertogiacomel/Scoper-Panzer), branch `main` con il commit `f735ab4` (sorgente completo: gioco, test, script e documentazione).
+- **GitHub:** repository pubblico [albertogiacomel/Scoper-Panzer](https://github.com/albertogiacomel/Scoper-Panzer), branch `main` (sorgente completo: gioco, test, script e documentazione).
 

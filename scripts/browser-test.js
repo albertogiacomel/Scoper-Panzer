@@ -1,4 +1,4 @@
-// End-to-end browser verification for Scoper Panzer using Playwright + installed Edge (headless).
+// End-to-end browser verification for Scope Panzer using Playwright + installed Edge (headless).
 import { chromium } from 'playwright';
 import { createStaticServer } from './serve.js';
 import { findEdge } from './edge.js';
@@ -188,7 +188,7 @@ try {
   assert(initial.overlays.start === false && initial.overlays.pause === true && initial.overlays.over === true, 'only start overlay visible');
   assert(initial.saveStatus === 'persistent' || initial.saveStatus === 'empty', `unexpected save status ${initial.saveStatus}`);
   const title = await page.title();
-  assert(title.includes('Scoper Panzer'), `document title: ${title}`);
+  assert(title.includes('Scope Panzer'), `document title: ${title}`);
   const startVisibleText = await page.locator('#btn-start').innerText();
   assert(/Inizia la missione/i.test(startVisibleText), `start button text: ${startVisibleText}`);
   const startDisabled = await page.locator('#btn-start').isDisabled();
@@ -223,15 +223,83 @@ try {
     };
   });
   assert(help.open && help.modal, 'help dialog should open as a modal');
-  assert(help.cards === 4 && help.columns === 4, `help dialog should show 4 cards in 4 columns, got ${help.cards} cards / ${help.columns} columns`);
+  assert(help.cards === 5 && help.columns === 4, `help dialog should show 5 cards in 4 columns, got ${help.cards} cards / ${help.columns} columns`);
   assert(help.cardSpread <= 1, `help cards should be equal width (${help.cardSpread}px spread)`);
   assert(help.width <= help.viewport.width && help.height <= help.viewport.height, `help dialog must fit the viewport (${help.width}×${help.height})`);
   assert(help.docWidth <= help.clientWidth + 1, 'help dialog must not cause horizontal overflow');
   await shot('01b-help-dialog.png');
-  pass('help dialog', `modal open, 4 card su ${help.columns} colonne uguali, dialog ${help.width}×${help.height} nel viewport`);
+  pass('help dialog', `modal open, 5 card su ${help.columns} colonne uguali, dialog ${help.width}×${help.height} nel viewport`);
   await page.click('#help-dialog .ag-button');
   await page.waitForTimeout(150);
   assert(!(await page.evaluate(() => document.getElementById('help-dialog').open)), 'help dialog should close from its button');
+
+  // ---- 2b. Original-rules card variant ----------------------------------
+  const boardSnapshot = () => page.evaluate(() => window.__scoperDebug.board.snapshot());
+  async function waitBoard(predicate, timeoutMs, label) {
+    const started = Date.now();
+    let last;
+    while (Date.now() - started < timeoutMs) {
+      last = await boardSnapshot();
+      if (predicate(last)) return last;
+      await page.waitForTimeout(80);
+    }
+    throw new Error(`Timeout (${timeoutMs}ms) waiting for ${label}; last board state: ${JSON.stringify(last)}`);
+  }
+  await page.click('#btn-start-board');
+  await page.waitForTimeout(200);
+  const boardOpen = await boardSnapshot();
+  assert(boardOpen.open && boardOpen.mode === 'squad', 'board mode should open on squad selection');
+  assert((await page.locator('#board-grid .sp-bcell').count()) === 24, 'board grid should show 24 cards');
+  // M9 Bazooka (3) + M3 Stuart (2) + M18 Hellcat (4) + M4 Sherman (3) = 12 points, 4 units.
+  for (const index of [0, 2, 3, 4]) {
+    await page.locator('#board-actions .sp-board-unit').nth(index).click();
+  }
+  const picked = await boardSnapshot();
+  assert(picked.points === 12 && picked.selection.length === 4, `squad should be 12 points / 4 units, got ${picked.points}/${picked.selection.length}`);
+  await page.locator('#board-actions .ag-button--primary').click(); // Schiera
+  await page.waitForTimeout(120);
+  await page.locator('#board-actions .ag-button--primary').click(); // Inizia la battaglia
+  await page.waitForTimeout(200);
+  const playing = await boardSnapshot();
+  assert(playing.phase === 'playing' && playing.turn === 'us', `battle should start on the American turn (${playing.phase}/${playing.turn})`);
+  assert(playing.playerSquad.length === 4 && playing.enemySquad.length >= 1, 'both squads should be deployed');
+  assert(
+    playing.cells.filter(cell => cell.unit && cell.unit.army === 'de').every(cell => cell.unit.revealed === false),
+    'German units start hidden',
+  );
+  // Explore a contested quadrant, confirm the optional move, then let the AI answer.
+  await page.getByRole('button', { name: 'Esplorazione', exact: true }).click();
+  await page.locator('#board-grid .sp-bcell.is-active').first().click();
+  await page.waitForTimeout(150);
+  const afterExplore = await boardSnapshot();
+  assert(afterExplore.pending === 'move', `exploration on an empty quadrant should offer a move (pending ${afterExplore.pending})`);
+  await page.locator('#board-actions .ag-button--primary').click(); // Conferma movimento
+  const afterAi = await waitBoard(state => state.phase === 'playing' && state.turn === 'us', 10000, 'AI answer');
+  assert(afterAi.logLength > playing.logLength, 'the AI should have played and logged its action');
+  assert(afterAi.round >= 2, 'the round should have advanced');
+  await shot('16-board.png');
+  // Mobile: the 6x4 board keeps 4 columns and never overflows horizontally.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForTimeout(150);
+  const boardMobile = await page.evaluate(() => ({
+    columns: getComputedStyle(document.querySelector('.sp-board-grid')).gridTemplateColumns.split(' ').filter(Boolean).length,
+    docWidth: document.documentElement.scrollWidth,
+    clientWidth: document.documentElement.clientWidth,
+  }));
+  assert(boardMobile.columns === 4, `board should keep 4 columns on mobile, got ${boardMobile.columns}`);
+  assert(boardMobile.docWidth <= boardMobile.clientWidth + 1, `board mobile overflow ${boardMobile.docWidth} > ${boardMobile.clientWidth}`);
+  await shot('17-board-mobile.png');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.waitForTimeout(150);
+  await page.click('#board-menu');
+  await page.waitForTimeout(150);
+  const boardExited = await boardSnapshot();
+  assert(boardExited.open === false, 'board mode should close from its menu button');
+  assert(
+    await page.evaluate(() => !document.getElementById('stage-panel').hidden && !document.getElementById('hud-panel').hidden),
+    'arcade panels should come back after leaving the board',
+  );
+  pass('board variant', `squad 12 pt, battle started, exploration + AI answer, mobile 4 columns, board menu returns to arcade`);
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.waitForTimeout(120);

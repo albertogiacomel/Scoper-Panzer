@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Scoper Panzer — arcade top-down: accendi il faro, svela i panzer nascosti e difendi la linea.",
+  "description": "Scope Panzer — arcade top-down e battaglia a carte con le regole originali.",
   "engines": {
     "node": ">=22.18.0"
   },

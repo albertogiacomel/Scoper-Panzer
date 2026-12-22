@@ -7,13 +7,13 @@
     <meta name="theme-color" content="#16202b" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="apple-mobile-web-app-title" content="Scoper Panzer" />
+    <meta name="apple-mobile-web-app-title" content="Scope Panzer" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta
       name="description"
-      content="Scoper Panzer: arcade top-down in cui accendi il faro, sveli i panzer mimetici e difendi la linea. Gratis nel browser, senza dipendenze esterne."
+      content="Scope Panzer: arcade top-down e battaglia a carte con le regole originali. Accendi il faro nel buio o schiera la squadriglia nel bosco. Gratis nel browser, senza dipendenze esterne."
     />
-    <title>Scoper Panzer — svela i panzer nascosti</title>
+    <title>Scope Panzer — svela i panzer nascosti</title>
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
     <link rel="manifest" href="./manifest.webmanifest" />
@@ -29,7 +29,7 @@
             <img class="sp-logo" src="./icon.svg" width="44" height="44" alt="" />
             <div class="sp-brand-text">
               <p class="sp-kicker" data-i18n="kicker">RICOGNIZIONE CORAZZATA</p>
-              <h1 class="sp-title ag-title" data-i18n="title">Scoper Panzer</h1>
+              <h1 class="sp-title ag-title" data-i18n="title">Scope Panzer</h1>
             </div>
           </div>
           <div class="sp-topbar-actions">
@@ -41,7 +41,7 @@
         <p class="sp-rotate-hint" role="status" data-i18n="rotateHint">Ruota il telefono in orizzontale per giocare</p>
 
         <main class="sp-main">
-          <section class="sp-hud ag-panel" aria-label="Stato della partita" data-i18n-aria="hudAria">
+          <section class="sp-hud ag-panel" id="hud-panel" aria-label="Stato della partita" data-i18n-aria="hudAria">
             <div class="sp-hud-grid">
               <div class="sp-stat">
                 <span class="sp-stat-label" data-i18n="score">Punti</span>
@@ -70,7 +70,7 @@
             </div>
           </section>
 
-          <section class="sp-stage-panel ag-panel">
+          <section class="sp-stage-panel ag-panel" id="stage-panel">
             <div class="stage" id="stage">
               <canvas
                 id="game"
@@ -106,6 +106,9 @@
                     </div>
                     <button id="btn-start" class="ag-button ag-button--primary sp-cta" type="button" disabled data-i18n="loading">
                       Preparazione del campo…
+                    </button>
+                    <button id="btn-start-board" class="ag-button sp-cta-secondary" type="button" data-i18n="boardStart">
+                      Gioca con le regole originali
                     </button>
                     <p id="start-save" class="sp-save-note">I record verranno salvati dopo la prima partita.</p>
                     <p id="boot-error" class="sp-error" role="alert" hidden></p>
@@ -179,6 +182,42 @@
             </div>
           </section>
 
+          <section id="board-panel" class="sp-board-panel ag-panel" hidden aria-labelledby="board-title">
+            <div class="sp-board-head">
+              <div class="sp-board-heading">
+                <p class="sp-kicker" data-i18n="boardKicker">SCOPE PANZER · REGOLE ORIGINALI</p>
+                <h2 id="board-title" class="sp-section-title" data-i18n="boardTitle">Battaglia nel bosco</h2>
+              </div>
+              <div class="sp-board-meta">
+                <span id="board-round" class="sp-chip">Round 1</span>
+                <span id="board-turn" class="sp-chip sp-chip--turn">Turno americano</span>
+                <button id="board-menu" class="ag-button ag-button--quiet" type="button" data-i18n="boardMenu">Menu</button>
+              </div>
+            </div>
+            <div class="sp-board-layout">
+              <div class="sp-board-field">
+                <div id="board-grid" class="sp-board-grid" role="grid" aria-label="Campo di battaglia"></div>
+                <div class="sp-board-legend">
+                  <span class="sp-board-legend-item"><span class="sp-board-emblem sp-board-emblem--us">★</span> <span data-i18n="boardUsShort">Americani</span></span>
+                  <span class="sp-board-legend-item"><span class="sp-board-emblem sp-board-emblem--de">✚</span> <span data-i18n="boardDeShort">Tedeschi</span></span>
+                </div>
+              </div>
+              <aside class="sp-board-side">
+                <div id="board-squads" class="sp-board-squads"></div>
+                <div id="board-actions" class="sp-board-actions"></div>
+                <ol id="board-log" class="sp-board-log" role="log" aria-live="polite"></ol>
+              </aside>
+            </div>
+            <div id="board-result" class="sp-board-result" role="dialog" aria-labelledby="board-result-title" hidden>
+              <h3 id="board-result-title" class="sp-card-title">Vittoria americana</h3>
+              <p id="board-result-reason" class="sp-card-lead"></p>
+              <div class="sp-actions">
+                <button id="board-again" class="ag-button ag-button--primary" type="button" data-i18n="boardNewBattle">Nuova battaglia</button>
+                <button id="board-result-menu" class="ag-button" type="button" data-i18n="boardMenu">Menu</button>
+              </div>
+            </div>
+          </section>
+
           <dialog id="help-dialog" class="sp-help" aria-labelledby="guide-title">
             <div class="sp-help-head">
               <h2 id="guide-title" class="sp-section-title" data-i18n="guideTitle">Come si gioca</h2>
@@ -213,6 +252,13 @@
                   Stick sinistro per muoverti, destro per mirare, RT o RB per sparare, B per il sonar, Start per la pausa.
                 </p>
               </article>
+              <article class="sp-guide-card">
+                <h3 data-i18n="guideBoardTitle">Regole originali</h3>
+                <p data-i18n="guideBoardBody">
+                  La variante a carte segue il regolamento Scope Panzer: schiera la squadriglia nel bosco, controlla i
+                  quadrati e cerca i bersagli nascosti. Ogni tiro pesca da una mano di carte colpi e mancati.
+                </p>
+              </article>
             </div>
             <p class="sp-legend">
               <strong data-i18n="legendLabel">Nel campo</strong>
@@ -234,7 +280,7 @@
     </div>
     <noscript>
       <p style="padding: 24px; font-family: system-ui, sans-serif">
-        Scoper Panzer richiede JavaScript per funzionare. Attiva JavaScript e ricarica la pagina.
+        Scope Panzer richiede JavaScript per funzionare. Attiva JavaScript e ricarica la pagina.
       </p>
     </noscript>
     <script type="module" src="./js/main.js"></script>

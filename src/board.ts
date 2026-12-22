@@ -1,0 +1,667 @@
+// Scope Panzer: pure deterministic engine for the original card-game variant.
+// No DOM, no timers, no randomness outside the seeded RNG stored in the state.
+// Rules follow the official Scope Panzer rulebook (Skirmish 6x4 scenario, basic game
+// plus the superior-armour and heavy-tank advanced rules that need no terrain).
+
+export type Army = 'us' | 'de';
+export type ScenarioId = 'skirmish';
+export type BoardPhase = 'squad' | 'deploy' | 'playing' | 'over';
+export type UnitKind = 'infantry' | 'light' | 'medium' | 'heavy';
+export type UnitSpecial = 'stug' | 'openTurret';
+export type FiringCard = 'hit' | 'missRange' | 'missArmor';
+export type WinReason = 'squad' | 'supply';
+
+export type UnitId =
+  | 'bazooka'
+  | 'atgun'
+  | 'stuart'
+  | 'hellcat'
+  | 'sherman'
+  | 'jackson'
+  | 'jumbo'
+  | 'pershing'
+  | 'panzerschreck'
+  | 'pak40'
+  | 'panzer2'
+  | 'panzer3'
+  | 'panzer4'
+  | 'stug3'
+  | 'panther'
+  | 'tiger';
+
+export interface UnitSpec {
+  id: UnitId;
+  name: string;
+  army: Army;
+  armor: number;
+  firepower: number;
+  points: number;
+  kind: UnitKind;
+  special?: UnitSpecial;
+}
+
+// Card values are adapted for this digital variant: the rulebook describes the rules,
+// while the printed values live on the physical cards. Armour stays in 0..3 and
+// firepower in 1..3 so a firing hand never exceeds the 8-card firing deck.
+export const UNIT_SPECS: Record<UnitId, UnitSpec> = {
+  bazooka: { id: 'bazooka', name: 'M9 Bazooka', army: 'us', armor: 0, firepower: 2, points: 3, kind: 'infantry' },
+  atgun: { id: 'atgun', name: 'M1 AT Gun', army: 'us', armor: 0, firepower: 3, points: 5, kind: 'infantry' },
+  stuart: { id: 'stuart', name: 'M3 Stuart', army: 'us', armor: 1, firepower: 1, points: 2, kind: 'light' },
+  hellcat: { id: 'hellcat', name: 'M18 Hellcat', army: 'us', armor: 1, firepower: 3, points: 4, kind: 'light', special: 'openTurret' },
+  sherman: { id: 'sherman', name: 'M4 Sherman', army: 'us', armor: 2, firepower: 2, points: 3, kind: 'medium' },
+  jackson: { id: 'jackson', name: 'M36 Jackson', army: 'us', armor: 1, firepower: 3, points: 4, kind: 'light', special: 'openTurret' },
+  jumbo: { id: 'jumbo', name: 'M4A3E2 Jumbo', army: 'us', armor: 3, firepower: 2, points: 6, kind: 'heavy' },
+  pershing: { id: 'pershing', name: 'M26 Pershing', army: 'us', armor: 3, firepower: 3, points: 7, kind: 'heavy' },
+  panzerschreck: { id: 'panzerschreck', name: 'Panzerschreck', army: 'de', armor: 0, firepower: 2, points: 3, kind: 'infantry' },
+  pak40: { id: 'pak40', name: 'PaK 40', army: 'de', armor: 0, firepower: 3, points: 5, kind: 'infantry' },
+  panzer2: { id: 'panzer2', name: 'Panzer II', army: 'de', armor: 1, firepower: 1, points: 2, kind: 'light' },
+  panzer3: { id: 'panzer3', name: 'Panzer III', army: 'de', armor: 1, firepower: 2, points: 3, kind: 'light' },
+  panzer4: { id: 'panzer4', name: 'Panzer IV', army: 'de', armor: 2, firepower: 2, points: 3, kind: 'medium' },
+  stug3: { id: 'stug3', name: 'StuG III', army: 'de', armor: 2, firepower: 3, points: 4, kind: 'medium', special: 'stug' },
+  panther: { id: 'panther', name: 'PzV Panther', army: 'de', armor: 2, firepower: 3, points: 5, kind: 'medium' },
+  tiger: { id: 'tiger', name: 'PzVI Tiger', army: 'de', armor: 3, firepower: 3, points: 7, kind: 'heavy' },
+};
+
+// Exactly the 9 cards of each army from the rulebook components list.
+export const UNIT_ROSTER: Record<Army, readonly UnitId[]> = {
+  us: ['bazooka', 'atgun', 'stuart', 'hellcat', 'sherman', 'sherman', 'jackson', 'jumbo', 'pershing'],
+  de: ['panzerschreck', 'pak40', 'panzer2', 'panzer3', 'panzer4', 'panzer4', 'stug3', 'panther', 'tiger'],
+};
+
+export interface Scenario {
+  id: ScenarioId;
+  rows: number;
+  cols: number;
+  points: number;
+  maxUnits: number;
+}
+
+export const SCENARIOS: Record<ScenarioId, Scenario> = {
+  skirmish: { id: 'skirmish', rows: 6, cols: 4, points: 12, maxUnits: 4 },
+};
+
+export const DEFAULT_SCENARIO: ScenarioId = 'skirmish';
+
+/** Digital safeguard: the rulebook has no draws, but two passive players could
+ * shuffle forever. After this many rounds the battle ends as a draw. */
+export const ROUND_LIMIT = 60;
+
+export interface BoardUnit {
+  uid: number;
+  spec: UnitId;
+  army: Army;
+  revealed: boolean;
+  /** Heavy tank that fired: it cannot move on its next turn until it stops firing. */
+  blocked: boolean;
+  lastFireRound: number | null;
+  lastTargetCell: number | null;
+  lastTargetUid: number | null;
+  consecutive: number;
+}
+
+export interface BoardCell {
+  index: number;
+  row: number;
+  col: number;
+  owner: Army;
+  unit: BoardUnit | null;
+  /** A search already came up empty here; cleared when the card contents change. */
+  searched: boolean;
+}
+
+export type BoardPending =
+  | { kind: 'move'; army: Army; quadrant: number; afterExplore: boolean }
+  | { kind: 'fire'; army: Army; targetIndex: number };
+
+export type BoardLogEntry =
+  | { kind: 'turn'; army: Army; round: number }
+  | { kind: 'squad'; army: Army; units: UnitId[]; points: number }
+  | { kind: 'deploy'; army: Army }
+  | { kind: 'move'; army: Army; quadrant: number }
+  | { kind: 'exploreGained'; army: Army; quadrant: number }
+  | { kind: 'exploreFound'; army: Army; unit: UnitId; enemy: Army; row: number; col: number }
+  | { kind: 'searchEmpty'; army: Army; row: number; col: number }
+  | { kind: 'searchFound'; army: Army; unit: UnitId; enemy: Army; row: number; col: number }
+  | {
+      kind: 'fire';
+      army: Army;
+      attacker: UnitId;
+      target: UnitId;
+      range: number;
+      hand: FiringHand;
+      drawn: FiringCard;
+      hit: boolean;
+      row: number;
+      col: number;
+    }
+  | { kind: 'destroyed'; army: Army; unit: UnitId }
+  | { kind: 'pass'; army: Army }
+  | { kind: 'draw' }
+  | { kind: 'victory'; army: Army; reason: WinReason };
+
+export interface BoardState {
+  scenario: ScenarioId;
+  seed: number;
+  rows: number;
+  cols: number;
+  rng: number;
+  nextUid: number;
+  cells: BoardCell[];
+  squads: Record<Army, BoardUnit[]>;
+  deployed: Record<Army, boolean>;
+  turn: Army;
+  round: number;
+  phase: BoardPhase;
+  winner: Army | null;
+  winReason: WinReason | null;
+  pending: BoardPending | null;
+  log: BoardLogEntry[];
+  shots: number;
+  hits: number;
+}
+
+export interface FiringHand {
+  missRange: number;
+  missArmor: number;
+  hit: number;
+  total: number;
+}
+
+export interface BoardActions {
+  moveQuadrants: number[];
+  exploreQuadrants: number[];
+  searchTargets: number[];
+}
+
+export interface SquadValidation {
+  ok: boolean;
+  reason: 'empty' | 'maxUnits' | 'points' | 'roster' | null;
+}
+
+export function otherArmy(army: Army): Army {
+  return army === 'us' ? 'de' : 'us';
+}
+
+function rand(state: BoardState): number {
+  state.rng = (state.rng + 0x6d2b79f5) | 0;
+  let t = state.rng;
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+
+export function createBoard(options: { seed?: number; scenario?: ScenarioId } = {}): BoardState {
+  const scenarioId = options.scenario ?? DEFAULT_SCENARIO;
+  const scenario = SCENARIOS[scenarioId];
+  const seed = (options.seed ?? 1) >>> 0;
+  const cells: BoardCell[] = [];
+  for (let row = 0; row < scenario.rows; row += 1) {
+    for (let col = 0; col < scenario.cols; col += 1) {
+      cells.push({
+        index: row * scenario.cols + col,
+        row,
+        col,
+        owner: row < scenario.rows / 2 ? 'de' : 'us',
+        unit: null,
+        searched: false,
+      });
+    }
+  }
+  return {
+    scenario: scenarioId,
+    seed,
+    rows: scenario.rows,
+    cols: scenario.cols,
+    rng: seed,
+    nextUid: 1,
+    cells,
+    squads: { us: [], de: [] },
+    deployed: { us: false, de: false },
+    turn: 'us',
+    round: 1,
+    phase: 'squad',
+    winner: null,
+    winReason: null,
+    pending: null,
+    log: [],
+    shots: 0,
+    hits: 0,
+  };
+}
+
+export function cellAt(state: BoardState, index: number): BoardCell {
+  const cell = state.cells[index];
+  if (!cell) throw new Error(`Cella fuori dal campo: ${index}`);
+  return cell;
+}
+
+export function rangeBetween(a: BoardCell, b: BoardCell): number {
+  return Math.max(Math.abs(a.row - b.row), Math.abs(a.col - b.col));
+}
+
+export function deploymentRow(state: BoardState, army: Army): number {
+  return army === 'us' ? state.rows - 1 : 0;
+}
+
+export function quadrantCount(state: BoardState): number {
+  return (state.rows / 2) * (state.cols / 2);
+}
+
+export function quadrantOf(state: BoardState, index: number): number {
+  const cell = cellAt(state, index);
+  return Math.floor(cell.row / 2) * (state.cols / 2) + Math.floor(cell.col / 2);
+}
+
+export function quadrantCells(state: BoardState, quadrant: number): number[] {
+  const perRow = state.cols / 2;
+  const qRow = Math.floor(quadrant / perRow);
+  const qCol = quadrant % perRow;
+  const cells: number[] = [];
+  for (let dr = 0; dr < 2; dr += 1) {
+    for (let dc = 0; dc < 2; dc += 1) {
+      cells.push((qRow * 2 + dr) * state.cols + (qCol * 2 + dc));
+    }
+  }
+  return cells;
+}
+
+export function rosterCount(army: Army, id: UnitId): number {
+  let count = 0;
+  for (const entry of UNIT_ROSTER[army]) if (entry === id) count += 1;
+  return count;
+}
+
+export function squadPoints(unitIds: readonly UnitId[]): number {
+  let points = 0;
+  for (const id of unitIds) points += UNIT_SPECS[id].points;
+  return points;
+}
+
+export function validateSquad(state: BoardState, army: Army, unitIds: readonly UnitId[]): SquadValidation {
+  if (unitIds.length === 0) return { ok: false, reason: 'empty' };
+  const scenario = SCENARIOS[state.scenario];
+  if (unitIds.length > scenario.maxUnits) return { ok: false, reason: 'maxUnits' };
+  const counts = new Map<UnitId, number>();
+  for (const id of unitIds) {
+    if (UNIT_SPECS[id].army !== army) return { ok: false, reason: 'roster' };
+    const used = (counts.get(id) ?? 0) + 1;
+    if (used > rosterCount(army, id)) return { ok: false, reason: 'roster' };
+    counts.set(id, used);
+  }
+  if (squadPoints(unitIds) > scenario.points) return { ok: false, reason: 'points' };
+  return { ok: true, reason: null };
+}
+
+export function setSquad(state: BoardState, army: Army, unitIds: readonly UnitId[]): SquadValidation {
+  if (state.phase !== 'squad' || state.deployed[army]) return { ok: false, reason: null };
+  const validation = validateSquad(state, army, unitIds);
+  if (!validation.ok) return validation;
+  state.squads[army] = unitIds.map(id => ({
+    uid: state.nextUid++,
+    spec: id,
+    army,
+    revealed: false,
+    blocked: false,
+    lastFireRound: null,
+    lastTargetCell: null,
+    lastTargetUid: null,
+    consecutive: 0,
+  }));
+  state.log.push({ kind: 'squad', army, units: [...unitIds], points: squadPoints(unitIds) });
+  if (state.squads.us.length > 0 && state.squads.de.length > 0 && state.phase === 'squad') state.phase = 'deploy';
+  return validation;
+}
+
+/** Deterministic legal squad used by the computer opponent and by the tests. */
+export function autoSquad(state: BoardState, army: Army): UnitId[] {
+  const scenario = SCENARIOS[state.scenario];
+  const roster = UNIT_ROSTER[army];
+  const offset = (state.seed + (army === 'de' ? 5 : 0)) % roster.length;
+  const picked: UnitId[] = [];
+  let points = 0;
+  for (let i = 0; i < roster.length; i += 1) {
+    if (picked.length >= scenario.maxUnits) break;
+    const id = roster[(offset + i) % roster.length];
+    if (!id) continue;
+    const spec = UNIT_SPECS[id];
+    if (points + spec.points > scenario.points) continue;
+    picked.push(id);
+    points += spec.points;
+  }
+  return picked;
+}
+
+export function deploySquad(state: BoardState, army: Army, placements: readonly number[]): void {
+  if (state.phase === 'playing' || state.phase === 'over') throw new Error('Schieramento già concluso');
+  const squad = state.squads[army];
+  if (squad.length === 0) throw new Error(`Nessuna squadriglia per ${army}`);
+  if (state.deployed[army]) throw new Error(`Squadriglia ${army} già schierata`);
+  const row = deploymentRow(state, army);
+  if (placements.length !== squad.length) throw new Error('Schieramento incompleto');
+  const seen = new Set<number>();
+  placements.forEach((index, i) => {
+    const cell = cellAt(state, index);
+    if (cell.row !== row) throw new Error('Le unità vanno schierate nella riga di schieramento');
+    if (seen.has(index) || cell.unit) throw new Error('Cella di schieramento occupata');
+    seen.add(index);
+    const unit = squad[i];
+    if (!unit) throw new Error('Unità mancante nello schieramento');
+    cell.unit = unit;
+    cell.searched = false;
+  });
+  state.deployed[army] = true;
+  state.log.push({ kind: 'deploy', army });
+  if (state.deployed.us && state.deployed.de) {
+    state.phase = 'playing';
+    state.log.push({ kind: 'turn', army: state.turn, round: state.round });
+  }
+}
+
+export function availableActions(state: BoardState, army: Army): BoardActions {
+  const actions: BoardActions = { moveQuadrants: [], exploreQuadrants: [], searchTargets: [] };
+  if (state.phase !== 'playing' || state.turn !== army || state.pending) return actions;
+  const enemy = otherArmy(army);
+  for (let q = 0; q < quadrantCount(state); q += 1) {
+    const cells = quadrantCells(state, q).map(index => cellAt(state, index));
+    const hasEnemyUnit = cells.some(cell => cell.unit && cell.unit.army === enemy);
+    if (!hasEnemyUnit && cells.every(cell => cell.owner === army)) actions.moveQuadrants.push(q);
+    if (cells.some(cell => cell.owner === army) && cells.some(cell => cell.owner === enemy)) {
+      actions.exploreQuadrants.push(q);
+    }
+  }
+  for (const target of state.cells) {
+    if (target.owner !== enemy) continue;
+    if (hasControlledOrigin(state, target, army)) actions.searchTargets.push(target.index);
+  }
+  return actions;
+}
+
+function hasControlledOrigin(state: BoardState, target: BoardCell, army: Army): boolean {
+  for (const origin of state.cells) {
+    const controlled = origin.owner === army || origin.unit?.army === army;
+    if (!controlled) continue;
+    const range = rangeBetween(origin, target);
+    if (range >= 1 && range <= 2) return true;
+  }
+  return false;
+}
+
+function requirePlaying(state: BoardState): void {
+  if (state.phase !== 'playing') throw new Error('La partita non è in corso');
+}
+
+function requireNoPending(state: BoardState): void {
+  if (state.pending) throw new Error('Azione in sospeso: completala prima');
+}
+
+export function searchCell(state: BoardState, index: number): void {
+  requirePlaying(state);
+  requireNoPending(state);
+  const army = state.turn;
+  if (!availableActions(state, army).searchTargets.includes(index)) throw new Error('Cerca bersaglio: cella non valida');
+  const cell = cellAt(state, index);
+  if (cell.unit) {
+    cell.unit.revealed = true;
+    state.log.push({ kind: 'searchFound', army, unit: cell.unit.spec, enemy: cell.unit.army, row: cell.row, col: cell.col });
+    state.pending = { kind: 'fire', army, targetIndex: index };
+  } else {
+    cell.searched = true;
+    state.log.push({ kind: 'searchEmpty', army, row: cell.row, col: cell.col });
+    endTurn(state);
+  }
+}
+
+export function exploreQuadrant(state: BoardState, quadrant: number): void {
+  requirePlaying(state);
+  requireNoPending(state);
+  const army = state.turn;
+  if (!availableActions(state, army).exploreQuadrants.includes(quadrant)) throw new Error('Esplorazione non valida');
+  const enemy = otherArmy(army);
+  const indices = quadrantCells(state, quadrant);
+  let found = false;
+  for (const index of indices) {
+    const cell = cellAt(state, index);
+    if (cell.owner !== enemy || !cell.unit) continue;
+    cell.unit.revealed = true;
+    found = true;
+    state.log.push({ kind: 'exploreFound', army, unit: cell.unit.spec, enemy: cell.unit.army, row: cell.row, col: cell.col });
+  }
+  if (found) {
+    endTurn(state);
+    return;
+  }
+  for (const index of indices) {
+    const cell = cellAt(state, index);
+    cell.owner = army;
+    cell.searched = false;
+  }
+  state.log.push({ kind: 'exploreGained', army, quadrant });
+  state.pending = { kind: 'move', army, quadrant, afterExplore: true };
+}
+
+export function startMove(state: BoardState, quadrant: number): void {
+  requirePlaying(state);
+  requireNoPending(state);
+  const army = state.turn;
+  if (!availableActions(state, army).moveQuadrants.includes(quadrant)) throw new Error('Movimento non valido');
+  state.pending = { kind: 'move', army, quadrant, afterExplore: false };
+}
+
+export function applyMove(state: BoardState, assignment: readonly number[]): void {
+  const pending = state.pending;
+  if (!pending || pending.kind !== 'move') throw new Error('Nessun movimento in corso');
+  const army = pending.army;
+  const indices = quadrantCells(state, pending.quadrant);
+  if (assignment.length !== indices.length) throw new Error('Movimento: assegnazione incompleta');
+  const allowed = new Set(indices);
+  const used = new Set<number>();
+  for (const source of assignment) {
+    if (!allowed.has(source) || used.has(source)) throw new Error('Movimento: assegnazione non valida');
+    used.add(source);
+  }
+  indices.forEach((cellIndex, slot) => {
+    const unit = cellAt(state, cellIndex).unit;
+    const source = assignment[slot];
+    if (source === undefined) throw new Error('Movimento: assegnazione incompleta');
+    if (unit?.blocked && source !== cellIndex) throw new Error('Un carro pesante bloccato non può muoversi');
+    const sourceUnit = cellAt(state, source).unit;
+    if (sourceUnit?.blocked && source !== cellIndex) throw new Error('Un carro pesante bloccato non può essere spostato');
+  });
+  const next = indices.map((_, slot) => {
+    const source = assignment[slot];
+    return source === undefined ? null : cellAt(state, source).unit;
+  });
+  indices.forEach((cellIndex, slot) => {
+    const cell = cellAt(state, cellIndex);
+    const unit = next[slot] ?? null;
+    cell.unit = unit;
+    cell.searched = false;
+    if (!unit || unit.blocked || unit.army !== army) return;
+    unit.revealed = false;
+    unit.lastTargetCell = null;
+    unit.lastTargetUid = null;
+    unit.consecutive = 0;
+  });
+  state.log.push({ kind: 'move', army, quadrant: pending.quadrant });
+  state.pending = null;
+  endTurn(state);
+}
+
+export function declineMove(state: BoardState): void {
+  const pending = state.pending;
+  if (!pending || pending.kind !== 'move') throw new Error('Nessun movimento in corso');
+  state.pending = null;
+  if (pending.afterExplore) endTurn(state);
+}
+
+export function declineFire(state: BoardState): void {
+  const pending = state.pending;
+  if (!pending || pending.kind !== 'fire') throw new Error('Nessun bersaglio in sospeso');
+  state.pending = null;
+  endTurn(state);
+}
+
+export function passTurn(state: BoardState): void {
+  requirePlaying(state);
+  requireNoPending(state);
+  state.log.push({ kind: 'pass', army: state.turn });
+  endTurn(state);
+}
+
+function correctionFor(attacker: BoardUnit, targetCell: BoardCell): number {
+  if (attacker.lastTargetUid === null || attacker.lastTargetCell === null) return 0;
+  if (attacker.lastTargetUid !== targetCell.unit?.uid) return 0;
+  if (attacker.lastTargetCell !== targetCell.index) return 0;
+  return Math.min(2, attacker.consecutive);
+}
+
+export function firingHand(state: BoardState, attackerIndex: number, targetIndex: number): FiringHand {
+  const attackerCell = cellAt(state, attackerIndex);
+  const targetCell = cellAt(state, targetIndex);
+  const attacker = attackerCell.unit;
+  const target = targetCell.unit;
+  if (!attacker || !target) throw new Error('Mano di tiro senza unità');
+  const attackerSpec = UNIT_SPECS[attacker.spec];
+  const targetSpec = UNIT_SPECS[target.spec];
+  const range = rangeBetween(attackerCell, targetCell);
+  let missRange = Math.max(0, range - correctionFor(attacker, targetCell));
+  if (targetSpec.special === 'stug' && range === 2) missRange += 1;
+  const missArmor = targetSpec.armor;
+  const hit = attackerSpec.firepower;
+  return { missRange, missArmor, hit, total: missRange + missArmor + hit };
+}
+
+export function hitChance(hand: FiringHand): number {
+  return hand.total === 0 ? 0 : hand.hit / hand.total;
+}
+
+function drawFiringCard(state: BoardState, hand: FiringHand): FiringCard {
+  const roll = Math.floor(rand(state) * hand.total);
+  if (roll < hand.hit) return 'hit';
+  if (roll < hand.hit + hand.missRange) return 'missRange';
+  return 'missArmor';
+}
+
+function destroyUnit(state: BoardState, cell: BoardCell): void {
+  const unit = cell.unit;
+  if (!unit) return;
+  cell.unit = null;
+  cell.owner = unit.army;
+  cell.searched = false;
+  state.squads[unit.army] = state.squads[unit.army].filter(candidate => candidate.uid !== unit.uid);
+  state.log.push({ kind: 'destroyed', army: unit.army, unit: unit.spec });
+}
+
+export function canFireAt(state: BoardState, attackerIndex: number, targetIndex: number): boolean {
+  const attackerCell = cellAt(state, attackerIndex);
+  const targetCell = cellAt(state, targetIndex);
+  const attacker = attackerCell.unit;
+  const target = targetCell.unit;
+  if (!attacker || !target || attacker.army === target.army) return false;
+  const range = rangeBetween(attackerCell, targetCell);
+  if (range < 1 || range > 2) return false;
+  return !(UNIT_SPECS[target.spec].armor > UNIT_SPECS[attacker.spec].firepower && range > 1);
+}
+
+export function fireAt(state: BoardState, attackerIndex: number): void {
+  const pending = state.pending;
+  if (!pending || pending.kind !== 'fire') throw new Error('Nessun bersaglio da attaccare');
+  const army = pending.army;
+  if (state.turn !== army) throw new Error('Non è il turno di questa armata');
+  const targetCell = cellAt(state, pending.targetIndex);
+  const target = targetCell.unit;
+  if (!target || target.army === army) throw new Error('Bersaglio non valido');
+  const attackerCell = cellAt(state, attackerIndex);
+  const attacker = attackerCell.unit;
+  if (!attacker || attacker.army !== army) throw new Error('Attaccante non valido');
+  if (!canFireAt(state, attackerIndex, pending.targetIndex)) throw new Error('Tiro non consentito (gittata o corazza superiore)');
+  const attackerSpec = UNIT_SPECS[attacker.spec];
+  const range = rangeBetween(attackerCell, targetCell);
+  const hand = firingHand(state, attackerIndex, pending.targetIndex);
+  const drawn = drawFiringCard(state, hand);
+  const hit = drawn === 'hit';
+  const rawPrevious =
+    attacker.lastTargetUid === target.uid && attacker.lastTargetCell === targetCell.index ? attacker.consecutive : 0;
+  attacker.revealed = true;
+  attacker.lastTargetCell = targetCell.index;
+  attacker.lastTargetUid = target.uid;
+  attacker.consecutive = rawPrevious + 1;
+  if (attackerSpec.kind === 'heavy') {
+    attacker.blocked = true;
+    attacker.lastFireRound = state.round;
+  }
+  state.shots += 1;
+  state.log.push({
+    kind: 'fire',
+    army,
+    attacker: attacker.spec,
+    target: target.spec,
+    range,
+    hand,
+    drawn,
+    hit,
+    row: targetCell.row,
+    col: targetCell.col,
+  });
+  if (hit) {
+    state.hits += 1;
+    destroyUnit(state, targetCell);
+  }
+  state.pending = null;
+  endTurn(state);
+}
+
+function endTurn(state: BoardState): void {
+  const army = state.turn;
+  for (const unit of state.squads[army]) {
+    if (unit.blocked && unit.lastFireRound !== state.round) unit.blocked = false;
+  }
+  state.pending = null;
+  state.turn = otherArmy(army);
+  if (state.turn === 'us') state.round += 1;
+  checkVictory(state);
+  if (state.phase === 'playing' && state.round > ROUND_LIMIT) {
+    finishDraw(state);
+    return;
+  }
+  if (state.phase === 'playing') state.log.push({ kind: 'turn', army: state.turn, round: state.round });
+}
+
+function checkVictory(state: BoardState): void {
+  if (state.phase !== 'playing') return;
+  for (const army of ['us', 'de'] as const) {
+    const enemy = otherArmy(army);
+    if (state.deployed[enemy] && state.squads[enemy].length === 0) {
+      finish(state, army, 'squad');
+      return;
+    }
+    const row = deploymentRow(state, enemy);
+    let allControlled = true;
+    let hasUnit = false;
+    for (let col = 0; col < state.cols; col += 1) {
+      const cell = cellAt(state, row * state.cols + col);
+      if (cell.owner !== army) allControlled = false;
+      if (cell.unit?.army === army) hasUnit = true;
+    }
+    if (allControlled && hasUnit) {
+      finish(state, army, 'supply');
+      return;
+    }
+  }
+}
+
+function finish(state: BoardState, army: Army, reason: WinReason): void {
+  state.phase = 'over';
+  state.winner = army;
+  state.winReason = reason;
+  state.pending = null;
+  state.log.push({ kind: 'victory', army, reason });
+}
+
+function finishDraw(state: BoardState): void {
+  state.phase = 'over';
+  state.winner = null;
+  state.winReason = null;
+  state.pending = null;
+  state.log.push({ kind: 'draw' });
+}

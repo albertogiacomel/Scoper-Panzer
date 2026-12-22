@@ -1,4 +1,4 @@
-// Canvas renderer for Scoper Panzer. Reads its palette from semantic CSS variables on the canvas.
+// Canvas renderer for Scope Panzer. Reads its palette from semantic CSS variables on the canvas.
 import {
   VIEW_W,
   VIEW_H,

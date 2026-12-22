@@ -103,7 +103,7 @@ if (invokedDirectly) {
     throw new Error(`Invalid PORT: ${process.env.PORT}`);
   }
   const server = await createStaticServer({ port: requestedPort });
-  console.log(`Scoper Panzer: ${server.url} (Ctrl+C per fermare)`);
+  console.log(`Scope Panzer: ${server.url} (Ctrl+C per fermare)`);
   process.on('SIGINT', async () => {
     await server.close();
     process.exit(0);

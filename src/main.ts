@@ -1,4 +1,4 @@
-// Scoper Panzer — browser entry point. Simulation is pure (sim.ts); this file wires DOM, kit and input.
+// Scope Panzer — browser entry point. Simulation is pure (sim.ts); this file wires DOM, kit and input.
 import { I18n, InputManager, FixedStepLoop, type SettingsStore } from '../vendor/videogames-kit/src/index.js';
 import { GameUIController } from '../vendor/videogames-kit/src/integration.js';
 import {
@@ -20,6 +20,7 @@ import {
   type SimEvent,
 } from './sim.js';
 import { Renderer, type StickOverlay } from './renderer.js';
+import { BoardController } from './board-ui.js';
 import { STRINGS, difficultyLabelKey, type Language } from './strings.js';
 import { environmentForWave } from './environment.js';
 import { createProgressStore, mergeProgress, type Progress, type SaveStatus } from './save.js';
@@ -34,6 +35,11 @@ declare global {
       spawn: (kind: EnemyKind, dx: number, dy: number, reveal?: boolean) => boolean;
       setWave: (wave: number) => void;
       bench: (frames?: number) => { frames: number; totalMs: number; avgMs: number; textureMs: number };
+      board: {
+        open: (seed?: number) => void;
+        exit: () => void;
+        snapshot: () => Record<string, unknown> | null;
+      };
     };
   }
 }
@@ -102,6 +108,22 @@ function boot(): void {
   const sonarStatus = must<HTMLElement>('sonar-status');
   const btnHelp = must<HTMLButtonElement>('btn-help');
   const helpDialog = must<HTMLDialogElement>('help-dialog');
+  const btnStartBoard = must<HTMLButtonElement>('btn-start-board');
+  const hudPanel = must<HTMLElement>('hud-panel');
+  const stagePanel = must<HTMLElement>('stage-panel');
+  const boardPanel = must<HTMLElement>('board-panel');
+  const boardGrid = must<HTMLElement>('board-grid');
+  const boardSquads = must<HTMLElement>('board-squads');
+  const boardActions = must<HTMLElement>('board-actions');
+  const boardLog = must<HTMLElement>('board-log');
+  const boardRound = must<HTMLElement>('board-round');
+  const boardTurn = must<HTMLElement>('board-turn');
+  const boardResult = must<HTMLElement>('board-result');
+  const boardResultTitle = must<HTMLElement>('board-result-title');
+  const boardResultReason = must<HTMLElement>('board-result-reason');
+  const boardAgain = must<HTMLButtonElement>('board-again');
+  const boardResultMenu = must<HTMLButtonElement>('board-result-menu');
+  const boardMenu = must<HTMLButtonElement>('board-menu');
 
   const initialLanguage: Language = settings.getSnapshot().language === 'en' ? 'en' : 'it';
   const i18n = new I18n(STRINGS, { language: initialLanguage, fallback: 'it' });
@@ -115,7 +137,7 @@ function boot(): void {
   const renderer = new Renderer(canvas, { reducedMotion: prefersReducedMotion });
 
   const progress = createProgressStore({
-    onError: (error, operation) => console.warn(`Scoper Panzer progressi (${operation}):`, error),
+    onError: (error, operation) => console.warn(`Scope Panzer progressi (${operation}):`, error),
   });
   let progressData: Progress = progress.load();
   let saveStatus: SaveStatus = progress.status;
@@ -123,6 +145,7 @@ function boot(): void {
   let phase: Phase = 'menu';
   let runCounter = 0;
   let kit: GameUIController | null = null;
+  let board: BoardController | null = null;
 
   const previewDifficulty = (): Difficulty => {
     const value = settings.getSnapshot().difficulty;
@@ -227,6 +250,7 @@ function boot(): void {
     updateStartOverlay();
     updateHud(true);
     syncSonarUi(true);
+    board?.refresh();
   }
 
   // ---- Input state -------------------------------------------------------
@@ -566,7 +590,7 @@ function boot(): void {
         saveStatus = progress.status;
       } catch (error) {
         saveStatus = progress.status === 'future' ? 'future' : 'memory';
-        console.warn('Scoper Panzer: salvataggio progressi non riuscito:', error);
+        console.warn('Scope Panzer: salvataggio progressi non riuscito:', error);
       }
     }
     writeText(overScore, String(state.score));
@@ -624,6 +648,28 @@ function boot(): void {
     syncOverlays();
     renderer.render(state);
     btnStart.focus({ preventScroll: true });
+  }
+
+  function enterBoardMode(seed?: number): void {
+    if (!board) return;
+    hideBanner();
+    loop.stop();
+    input.setEnabled(false);
+    clearTransientInput();
+    if (kit?.lifecycle.reasons.includes('manual')) kit.lifecycle.resume('manual');
+    hudPanel.hidden = true;
+    stagePanel.hidden = true;
+    boardPanel.hidden = false;
+    board.open(seed);
+    boardMenu.focus({ preventScroll: true });
+  }
+
+  function exitBoardMode(): void {
+    board?.close();
+    boardPanel.hidden = true;
+    hudPanel.hidden = false;
+    stagePanel.hidden = false;
+    backToMenu();
   }
 
   // ---- Loop --------------------------------------------------------------
@@ -688,6 +734,51 @@ function boot(): void {
     throw new Error('Integrazione videogames-kit non riuscita', { cause: error });
   }
 
+  board = new BoardController({
+    panel: boardPanel,
+    grid: boardGrid,
+    squads: boardSquads,
+    actions: boardActions,
+    log: boardLog,
+    round: boardRound,
+    turn: boardTurn,
+    result: boardResult,
+    resultTitle: boardResultTitle,
+    resultReason: boardResultReason,
+    again: boardAgain,
+    resultMenu: boardResultMenu,
+    menu: boardMenu,
+    i18n,
+    onExit: () => exitBoardMode(),
+    onSound: sound => {
+      const audio = kit?.audio;
+      if (!audio) return;
+      switch (sound) {
+        case 'select':
+          audio.tone({ frequencies: [520], duration: 0.04, volume: 0.02, wave: 'square' });
+          break;
+        case 'move':
+          audio.tone({ frequencies: [160, 120], spacing: 0.04, duration: 0.09, volume: 0.03, wave: 'triangle' });
+          break;
+        case 'fire':
+          audio.tone({ frequencies: [620, 320], spacing: 0.018, duration: 0.05, volume: 0.035, wave: 'square' });
+          break;
+        case 'hit':
+          audio.tone({ frequencies: [180, 120, 70], spacing: 0.045, duration: 0.14, volume: 0.055, wave: 'sawtooth' });
+          break;
+        case 'miss':
+          audio.tone({ frequencies: [240], duration: 0.03, volume: 0.012, wave: 'triangle' });
+          break;
+        case 'win':
+          audio.tone({ frequencies: [523, 659, 784], spacing: 0.09, duration: 0.16, volume: 0.045, wave: 'sine' });
+          break;
+        case 'lose':
+          audio.tone({ frequencies: [220, 165, 110], spacing: 0.16, duration: 0.32, volume: 0.06, wave: 'sawtooth' });
+          break;
+      }
+    },
+  });
+
   // iOS suspends the Web Audio context on background tabs, calls or lock. Re-unlock
   // on every gesture so sound recovers without reloading the page.
   const resumeAudio = (): void => {
@@ -716,6 +807,7 @@ function boot(): void {
 
   // ---- Buttons -----------------------------------------------------------
   btnStart.addEventListener('click', () => beginRun());
+  btnStartBoard.addEventListener('click', () => enterBoardMode());
   btnRetry.addEventListener('click', () => beginRun());
   btnRestart.addEventListener('click', () => beginRun());
   btnResume.addEventListener('click', () => {
@@ -839,6 +931,11 @@ function boot(): void {
           textureMs: Math.round(renderer.textureMs * 10) / 10,
         };
       },
+      board: {
+        open: (seed?: number) => enterBoardMode(seed),
+        exit: () => exitBoardMode(),
+        snapshot: () => board?.snapshot() ?? null,
+      },
     };
   }
 }
@@ -846,7 +943,7 @@ function boot(): void {
 try {
   boot();
 } catch (error) {
-  console.error('Scoper Panzer: avvio non riuscito', error);
+  console.error('Scope Panzer: avvio non riuscito', error);
   const errorElement = document.getElementById('boot-error');
   const message =
     errorElement?.textContent?.trim() || 'Avvio non riuscito. Ricarica la pagina o usa un browser recente con canvas 2D.';

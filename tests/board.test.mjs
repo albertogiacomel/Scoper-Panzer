@@ -1,0 +1,329 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  UNIT_ROSTER,
+  UNIT_SPECS,
+  applyMove,
+  autoSquad,
+  availableActions,
+  canFireAt,
+  cellAt,
+  createBoard,
+  declineMove,
+  deploySquad,
+  exploreQuadrant,
+  fireAt,
+  firingHand,
+  passTurn,
+  quadrantCells,
+  quadrantOf,
+  searchCell,
+  setSquad,
+  squadPoints,
+  startMove,
+  validateSquad,
+} from '../dist/js/board.js';
+import { runAiTurn } from '../dist/js/board-ai.js';
+
+const US_ROW = 5;
+const DE_ROW = 0;
+
+function setup(
+  squads = { us: ['sherman', 'stuart', 'bazooka'], de: ['panzer4', 'panzer3', 'panzerschreck'] },
+  seed = 42,
+) {
+  const state = createBoard({ seed });
+  assert.ok(setSquad(state, 'us', squads.us).ok);
+  assert.ok(setSquad(state, 'de', squads.de).ok);
+  deploySquad(state, 'us', squads.us.map((_, i) => US_ROW * 4 + i));
+  deploySquad(state, 'de', squads.de.map((_, i) => DE_ROW * 4 + i));
+  return state;
+}
+
+/** Move a deployed unit (with its cell contents) somewhere else on the board. */
+function relocate(state, from, to) {
+  const unit = cellAt(state, from).unit;
+  assert.ok(unit, `no unit at ${from}`);
+  assert.equal(cellAt(state, to).unit, null, `cell ${to} must be empty`);
+  cellAt(state, from).unit = null;
+  cellAt(state, to).unit = unit;
+  return to;
+}
+
+test('createBoard builds a 6x4 skirmish field with half rows per army', () => {
+  const state = createBoard({ seed: 7 });
+  assert.equal(state.rows, 6);
+  assert.equal(state.cols, 4);
+  assert.equal(state.cells.length, 24);
+  assert.equal(state.phase, 'squad');
+  assert.equal(state.turn, 'us');
+  assert.equal(state.round, 1);
+  for (const cell of state.cells) {
+    assert.equal(cell.owner, cell.row < 3 ? 'de' : 'us');
+    assert.equal(cell.unit, null);
+  }
+  assert.deepEqual(availableActions(state, 'us'), {
+    moveQuadrants: [],
+    exploreQuadrants: [],
+    searchTargets: [],
+  });
+});
+
+test('quadrants tile the field in 2x2 groups', () => {
+  const state = createBoard({ seed: 1 });
+  assert.deepEqual(quadrantCells(state, 0), [0, 1, 4, 5]);
+  assert.deepEqual(quadrantCells(state, 4), [16, 17, 20, 21]);
+  assert.equal(quadrantOf(state, 0), 0);
+  assert.equal(quadrantOf(state, 5), 0);
+  assert.equal(quadrantOf(state, 21), 4);
+});
+
+test('squad validation enforces roster, points and unit cap', () => {
+  const state = createBoard({ seed: 2 });
+  assert.equal(validateSquad(state, 'us', []).reason, 'empty');
+  assert.equal(validateSquad(state, 'us', ['sherman', 'sherman', 'sherman']).reason, 'roster');
+  assert.equal(validateSquad(state, 'us', ['tiger']).reason, 'roster');
+  assert.equal(validateSquad(state, 'us', ['pershing', 'jumbo']).reason, 'points');
+  assert.equal(validateSquad(state, 'us', ['sherman', 'stuart', 'bazooka', 'hellcat', 'atgun']).reason, 'maxUnits');
+  const legal = ['sherman', 'stuart', 'bazooka', 'hellcat'];
+  assert.ok(validateSquad(state, 'us', legal).ok);
+  assert.equal(squadPoints(legal), 12);
+  assert.ok(setSquad(state, 'us', legal).ok);
+  assert.equal(state.squads.us.length, 4);
+  assert.equal(state.phase, 'squad', 'a single squad keeps the setup phase open');
+});
+
+test('autoSquad always returns a legal squad for both armies', () => {
+  for (const seed of [1, 2, 3, 8, 21]) {
+    const state = createBoard({ seed });
+    for (const army of ['us', 'de']) {
+      const ids = autoSquad(state, army);
+      assert.ok(ids.length >= 1 && ids.length <= 4);
+      assert.ok(validateSquad(state, army, ids).ok, `${army} seed ${seed}: ${ids.join(',')}`);
+    }
+  }
+});
+
+test('deploying both squads starts the battle with the Americans', () => {
+  const state = setup();
+  assert.equal(state.phase, 'playing');
+  assert.equal(state.turn, 'us');
+  assert.equal(cellAt(state, 20).unit?.army, 'us');
+  assert.equal(cellAt(state, 0).unit?.army, 'de');
+  assert.equal(state.log.at(-1).kind, 'turn');
+});
+
+test('movement reshuffles a fully controlled quadrant, hides units and ends the turn', () => {
+  const state = setup();
+  const quadrant = 4;
+  const cells = quadrantCells(state, quadrant);
+  const unitCell = cells.find(index => cellAt(state, index).unit);
+  assert.ok(unitCell !== undefined);
+  const unit = cellAt(state, unitCell).unit;
+  assert.ok(unit);
+  unit.revealed = true;
+  const originalSpec = unit.spec;
+  startMove(state, quadrant);
+  assert.equal(state.pending?.kind, 'move');
+  const assignment = [cells[1], cells[2], cells[3], cells[0]];
+  const destinationSlot = assignment.indexOf(unitCell);
+  assert.notEqual(destinationSlot, cells.indexOf(unitCell));
+  applyMove(state, assignment);
+  assert.equal(cellAt(state, cells[destinationSlot]).unit?.spec, originalSpec);
+  assert.equal(cellAt(state, cells[destinationSlot]).unit?.revealed, false);
+  assert.equal(state.turn, 'de');
+});
+
+test('movement rejects quadrants you do not control', () => {
+  const state = setup();
+  assert.throws(() => startMove(state, 0), /Movimento non valido/);
+});
+
+test('a blocked heavy tank cannot be moved but the rest of the quadrant can', () => {
+  const state = setup();
+  const quadrant = 4;
+  const cells = quadrantCells(state, quadrant);
+  const unitCell = cells.find(index => cellAt(state, index).unit);
+  assert.ok(unitCell !== undefined);
+  cellAt(state, unitCell).unit.blocked = true;
+  cellAt(state, unitCell).unit.lastFireRound = state.round;
+  startMove(state, quadrant);
+  assert.throws(() => applyMove(state, [...cells].reverse()), /pesante/);
+  applyMove(state, cells);
+  assert.equal(cellAt(state, unitCell).unit?.blocked, true);
+});
+
+test('a heavy block clears on the first turn it does not fire', () => {
+  const state = setup();
+  const unit = state.squads.us[0];
+  assert.ok(unit);
+  unit.blocked = true;
+  unit.lastFireRound = 1;
+  passTurn(state); // US -> DE
+  passTurn(state); // DE -> US, round 2
+  assert.equal(unit.blocked, true, 'still blocked at the start of the next turn');
+  passTurn(state); // US -> DE, no fire: block clears at the end of the US turn
+  assert.equal(unit.blocked, false);
+});
+
+test('exploring an empty quadrant captures it and offers an optional move', () => {
+  const state = setup();
+  const quadrant = 2; // rows 2-3: German above, American below
+  exploreQuadrant(state, quadrant);
+  assert.ok(quadrantCells(state, quadrant).every(index => cellAt(state, index).owner === 'us'));
+  assert.equal(state.pending?.kind, 'move');
+  assert.equal(state.turn, 'us');
+  declineMove(state);
+  assert.equal(state.turn, 'de');
+});
+
+test('exploring a quadrant with a hidden enemy reveals it and ends the action', () => {
+  const state = setup();
+  const quadrant = 2;
+  const enemyCell = quadrantCells(state, quadrant).find(index => cellAt(state, index).owner === 'de');
+  assert.ok(enemyCell !== undefined);
+  const enemy = state.squads.de[0];
+  assert.ok(enemy);
+  cellAt(state, enemyCell).unit = enemy;
+  exploreQuadrant(state, quadrant);
+  assert.equal(cellAt(state, enemyCell).unit?.revealed, true);
+  assert.equal(cellAt(state, enemyCell).owner, 'de');
+  assert.equal(state.turn, 'de');
+});
+
+test('searching an empty card ends the turn; finding a unit opens a firing chance', () => {
+  const emptyState = setup();
+  searchCell(emptyState, 4); // German row 1 card, no unit, in range 2 of row 3
+  assert.equal(emptyState.turn, 'de');
+  assert.equal(emptyState.log.at(-2).kind, 'searchEmpty');
+
+  const foundState = setup();
+  relocate(foundState, 0, 8); // row 2: in range 1 of the American row 3
+  searchCell(foundState, 8);
+  assert.equal(foundState.pending?.kind, 'fire');
+  assert.equal(cellAt(foundState, 8).unit?.revealed, true);
+  assert.equal(foundState.turn, 'us');
+});
+
+test('firing hand adds range, target armour and attacker firepower', () => {
+  const state = setup({ us: ['sherman'], de: ['panzer4'] }, 5);
+  const usCell = relocate(state, 20, 13); // row 3, col 1
+  const deCell = relocate(state, 0, 9); // row 2, col 1: adjacent
+  searchCell(state, deCell);
+  const hand = firingHand(state, usCell, deCell);
+  assert.deepEqual(hand, { missRange: 1, missArmor: 2, hit: 2, total: 5 });
+});
+
+test('superior armour can only be attacked from range 1', () => {
+  const state = setup({ us: ['stuart'], de: ['tiger'] }, 6);
+  const usCell = relocate(state, 20, 13);
+  const deCell = relocate(state, 0, 9);
+  assert.equal(canFireAt(state, usCell, deCell), true, 'adjacent is allowed');
+  relocate(state, usCell, 17); // row 4: range 2 from row 2
+  assert.equal(canFireAt(state, 13, deCell), false, 'Tiger armour 3 beats Stuart firepower 1 at range 2');
+});
+
+test('StuG low profile adds one range miss card at range 2', () => {
+  const state = setup({ us: ['sherman'], de: ['stug3'] }, 7);
+  const usCell = relocate(state, 20, 13);
+  const deCell = relocate(state, 0, 9);
+  const adjacent = firingHand(state, usCell, deCell);
+  assert.equal(adjacent.missRange, 1);
+  relocate(state, usCell, 17); // range 2
+  const far = firingHand(state, 17, deCell);
+  assert.equal(far.missRange, 3, '2 for range + 1 for low profile');
+});
+
+test('firing correction removes range miss cards on consecutive attacks', () => {
+  const state = setup({ us: ['sherman'], de: ['panzer4'] }, 8);
+  const usCell = relocate(state, 20, 13);
+  const deCell = relocate(state, 0, 9);
+  const attacker = cellAt(state, usCell).unit;
+  const target = cellAt(state, deCell).unit;
+  assert.ok(attacker && target);
+  attacker.lastTargetCell = deCell;
+  attacker.lastTargetUid = target.uid;
+  attacker.consecutive = 1;
+  assert.equal(firingHand(state, usCell, deCell).missRange, 0, 'range 1 minus 1 correction');
+  attacker.consecutive = 2;
+  assert.equal(firingHand(state, usCell, deCell).missRange, 0, 'never below zero');
+});
+
+test('a shot draws from the hand composition and ends the turn', () => {
+  const state = setup({ us: ['sherman'], de: ['panzer4'] }, 9);
+  const usCell = relocate(state, 20, 13);
+  const deCell = relocate(state, 0, 9);
+  searchCell(state, deCell);
+  fireAt(state, usCell);
+  assert.equal(state.shots, 1);
+  const entry = state.log.find(last => last.kind === 'fire');
+  assert.ok(entry);
+  assert.equal(entry.hand.total, 5);
+  assert.ok(['hit', 'missRange', 'missArmor'].includes(entry.drawn));
+  assert.equal(state.turn, 'de');
+});
+
+test('attacks resolve the squad victory when the last enemy unit is destroyed', () => {
+  const state = setup({ us: ['pershing'], de: ['panzer2'] }, 11);
+  const usCell = relocate(state, 20, 13);
+  const deCell = relocate(state, 0, 9);
+  let guard = 0;
+  while (state.phase === 'playing' && guard < 40) {
+    if (state.turn === 'us') {
+      if (state.pending?.kind === 'fire') fireAt(state, usCell);
+      else searchCell(state, deCell);
+    } else {
+      passTurn(state);
+    }
+    guard += 1;
+  }
+  assert.equal(state.phase, 'over');
+  assert.equal(state.winner, 'us');
+  assert.equal(state.winReason, 'squad');
+  assert.equal(state.squads.de.length, 0);
+});
+
+test('controlling the enemy deployment row with a unit cuts the supply line', () => {
+  const state = setup();
+  for (let col = 0; col < 4; col += 1) cellAt(state, col).owner = 'us';
+  const unit = state.squads.us[0];
+  assert.ok(unit);
+  cellAt(state, 0).unit = unit;
+  passTurn(state);
+  assert.equal(state.phase, 'over');
+  assert.equal(state.winner, 'us');
+  assert.equal(state.winReason, 'supply');
+});
+
+test('AI versus AI finishes every seeded battle and stays deterministic', () => {
+  const play = seed => {
+    const state = createBoard({ seed });
+    setSquad(state, 'us', autoSquad(state, 'us'));
+    setSquad(state, 'de', autoSquad(state, 'de'));
+    deploySquad(state, 'us', state.squads.us.map((_, i) => US_ROW * 4 + i));
+    deploySquad(state, 'de', state.squads.de.map((_, i) => DE_ROW * 4 + i));
+    let guard = 0;
+    while (state.phase === 'playing' && guard < 400) {
+      runAiTurn(state);
+      guard += 1;
+    }
+    assert.equal(state.phase, 'over', `seed ${seed} should finish (guard ${guard})`);
+    assert.ok(state.winner === 'us' || state.winner === 'de' || state.winner === null);
+    return JSON.stringify(state);
+  };
+  for (const seed of [1, 7, 42, 99, 2024]) {
+    const first = play(seed);
+    assert.equal(first, play(seed), `seed ${seed} must replay identically`);
+  }
+});
+
+test('the roster matches the 9 cards per army of the rulebook', () => {
+  assert.equal(UNIT_ROSTER.us.length, 9);
+  assert.equal(UNIT_ROSTER.de.length, 9);
+  for (const id of [...UNIT_ROSTER.us, ...UNIT_ROSTER.de]) {
+    const spec = UNIT_SPECS[id];
+    assert.ok(spec.armor >= 0 && spec.armor <= 3);
+    assert.ok(spec.firepower >= 1 && spec.firepower <= 3);
+    assert.ok(spec.points > 0);
+  }
+});

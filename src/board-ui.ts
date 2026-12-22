@@ -1,0 +1,829 @@
+// DOM controller for the Scope Panzer card variant. The rules live in board.ts;
+// this file only renders them and turns clicks into engine calls.
+import type { I18n } from '../vendor/videogames-kit/src/index.js';
+import {
+  SCENARIOS,
+  UNIT_ROSTER,
+  UNIT_SPECS,
+  applyMove,
+  availableActions,
+  autoSquad,
+  canFireAt,
+  cellAt,
+  createBoard,
+  declineFire,
+  declineMove,
+  deploySquad,
+  exploreQuadrant,
+  fireAt,
+  firingHand,
+  hitChance,
+  passTurn,
+  quadrantCells,
+  quadrantOf,
+  rosterCount,
+  searchCell,
+  setSquad,
+  squadPoints,
+  startMove,
+  type Army,
+  type BoardLogEntry,
+  type BoardState,
+  type BoardUnit,
+  type UnitId,
+} from './board.js';
+import { runAiTurn } from './board-ai.js';
+
+export type BoardSound = 'select' | 'move' | 'fire' | 'hit' | 'miss' | 'win' | 'lose';
+
+export interface BoardControllerOptions {
+  panel: HTMLElement;
+  grid: HTMLElement;
+  squads: HTMLElement;
+  actions: HTMLElement;
+  log: HTMLElement;
+  round: HTMLElement;
+  turn: HTMLElement;
+  result: HTMLElement;
+  resultTitle: HTMLElement;
+  resultReason: HTMLElement;
+  again: HTMLButtonElement;
+  resultMenu: HTMLButtonElement;
+  menu: HTMLButtonElement;
+  i18n: I18n;
+  onExit: () => void;
+  onSound?: (sound: BoardSound) => void;
+}
+
+type Armed = 'move' | 'explore' | 'search' | null;
+type UiMode = 'squad' | 'deploy' | 'playing';
+
+const PLAYER: Army = 'us';
+const ENEMY: Army = 'de';
+
+export class BoardController {
+  private readonly options: BoardControllerOptions;
+  private state: BoardState | null = null;
+  private selection: UnitId[] = [];
+  private mode: UiMode = 'squad';
+  private armed: Armed = null;
+  private deployment: number[] = [];
+  private moveAssignment: number[] = [];
+  private swap: number | null = null;
+  private attackerIndex: number | null = null;
+  private aiTimer: number | undefined;
+  private openFlag = false;
+  private resultAnnounced = false;
+
+  constructor(options: BoardControllerOptions) {
+    this.options = options;
+    options.grid.addEventListener('click', event => {
+      const element = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-index]') : null;
+      if (!element) return;
+      const index = Number(element.dataset.index);
+      if (Number.isInteger(index)) this.onCellClick(index);
+    });
+    options.menu.addEventListener('click', () => this.options.onExit());
+    options.resultMenu.addEventListener('click', () => this.options.onExit());
+    options.again.addEventListener('click', () => this.open());
+  }
+
+  isOpen(): boolean {
+    return this.openFlag;
+  }
+
+  open(seed = Date.now() >>> 0): void {
+    this.clearAiTimer();
+    this.state = createBoard({ seed });
+    this.selection = [];
+    this.mode = 'squad';
+    this.armed = null;
+    this.deployment = [];
+    this.moveAssignment = [];
+    this.swap = null;
+    this.attackerIndex = null;
+    this.openFlag = true;
+    this.resultAnnounced = false;
+    this.options.panel.hidden = false;
+    this.options.result.hidden = true;
+    this.render();
+  }
+
+  close(): void {
+    this.openFlag = false;
+    this.clearAiTimer();
+  }
+
+  refresh(): void {
+    if (this.openFlag) this.render();
+  }
+
+  private get i18n(): I18n {
+    return this.options.i18n;
+  }
+
+  private t(key: string, params?: Record<string, string | number>): string {
+    return this.i18n.t(key, params);
+  }
+
+  private sound(kind: BoardSound): void {
+    this.options.onSound?.(kind);
+  }
+
+  private clearAiTimer(): void {
+    if (this.aiTimer !== undefined) {
+      window.clearTimeout(this.aiTimer);
+      this.aiTimer = undefined;
+    }
+  }
+
+  private scheduleAi(): void {
+    this.clearAiTimer();
+    const state = this.state;
+    if (!state || !this.openFlag) return;
+    if (state.phase !== 'playing' || state.turn !== ENEMY || state.pending) return;
+    this.aiTimer = window.setTimeout(() => {
+      this.aiTimer = undefined;
+      const current = this.state;
+      if (!current || !this.openFlag) return;
+      runAiTurn(current);
+      this.render();
+      this.scheduleAi();
+    }, 750);
+  }
+
+  private armyName(army: Army): string {
+    return this.t(army === 'us' ? 'armyUs' : 'armyDe');
+  }
+
+  private cellCode(row: number, col: number): string {
+    return `${String.fromCharCode(65 + col)}${row + 1}`;
+  }
+
+  // ---- Rendering ---------------------------------------------------------
+
+  private render(): void {
+    const state = this.state;
+    if (!state) return;
+    this.options.round.textContent = this.t('boardRound', { n: state.round });
+    this.options.turn.textContent = this.t(state.turn === 'us' ? 'boardTurnUs' : 'boardTurnDe');
+    this.renderGrid();
+    this.renderSquads();
+    this.renderActions();
+    this.renderLog();
+    this.renderResult();
+  }
+
+  private deploymentPreview(): Map<number, BoardUnit> | null {
+    const state = this.state;
+    if (!state || this.mode !== 'deploy') return null;
+    const preview = new Map<number, BoardUnit>();
+    this.deployment.forEach((cellIndex, i) => {
+      const unit = state.squads.us[i];
+      if (unit) preview.set(cellIndex, unit);
+    });
+    return preview;
+  }
+
+  private movePreview(): Map<number, BoardUnit | null> | null {
+    const state = this.state;
+    const pending = state?.pending;
+    if (!state || !pending || pending.kind !== 'move') return null;
+    const indices = quadrantCells(state, pending.quadrant);
+    const preview = new Map<number, BoardUnit | null>();
+    indices.forEach((cellIndex, slot) => {
+      const source = this.moveAssignment[slot];
+      preview.set(cellIndex, source === undefined ? cellAt(state, cellIndex).unit : cellAt(state, source).unit);
+    });
+    return preview;
+  }
+
+  private attackersFor(targetIndex: number): number[] {
+    const state = this.state;
+    if (!state) return [];
+    const attackers: number[] = [];
+    for (const cell of state.cells) {
+      if (cell.unit?.army !== PLAYER) continue;
+      if (canFireAt(state, cell.index, targetIndex)) attackers.push(cell.index);
+    }
+    return attackers;
+  }
+
+  private activeCells(): Set<number> {
+    const active = new Set<number>();
+    const state = this.state;
+    if (!state) return active;
+    if (this.mode === 'deploy') {
+      const row = state.rows - 1;
+      for (let col = 0; col < state.cols; col += 1) active.add(row * state.cols + col);
+      return active;
+    }
+    if (state.phase !== 'playing' || state.turn !== PLAYER) return active;
+    const pending = state.pending;
+    if (pending?.kind === 'move') {
+      for (const index of quadrantCells(state, pending.quadrant)) active.add(index);
+    } else if (pending?.kind === 'fire') {
+      active.add(pending.targetIndex);
+      for (const index of this.attackersFor(pending.targetIndex)) active.add(index);
+    } else if (this.armed === 'move') {
+      for (const q of availableActions(state, PLAYER).moveQuadrants) for (const index of quadrantCells(state, q)) active.add(index);
+    } else if (this.armed === 'explore') {
+      for (const q of availableActions(state, PLAYER).exploreQuadrants) for (const index of quadrantCells(state, q)) active.add(index);
+    } else if (this.armed === 'search') {
+      for (const index of availableActions(state, PLAYER).searchTargets) active.add(index);
+    }
+    return active;
+  }
+
+  private renderGrid(): void {
+    const state = this.state;
+    if (!state) return;
+    const active = this.activeCells();
+    const deployPreview = this.deploymentPreview();
+    const movePreview = this.movePreview();
+    const nodes: HTMLButtonElement[] = [];
+    for (const cell of state.cells) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.index = String(cell.index);
+      button.className = `sp-bcell sp-bcell--${cell.owner}`;
+      button.setAttribute('role', 'gridcell');
+      let unit = cell.unit;
+      if (deployPreview?.has(cell.index)) unit = deployPreview.get(cell.index) ?? null;
+      else if (movePreview?.has(cell.index)) unit = movePreview.get(cell.index) ?? null;
+      const visible = unit !== null && (unit.army === PLAYER || unit.revealed);
+      if (unit && visible) {
+        button.classList.add('sp-bcell--unit');
+        button.classList.add(`sp-bcell--${unit.army}`);
+        const name = document.createElement('span');
+        name.className = 'sp-bcell-name';
+        name.textContent = UNIT_SPECS[unit.spec].name;
+        const stats = document.createElement('span');
+        stats.className = 'sp-bcell-stats';
+        stats.textContent = `▲${UNIT_SPECS[unit.spec].armor} ✦${UNIT_SPECS[unit.spec].firepower}`;
+        button.append(name, stats);
+      } else {
+        const emblem = document.createElement('span');
+        emblem.className = 'sp-bcell-emblem';
+        emblem.textContent = cell.owner === 'us' ? '★' : '✚';
+        button.append(emblem);
+      }
+      if (active.has(cell.index)) button.classList.add('is-active');
+      if (this.swap === cell.index) button.classList.add('is-swap');
+      const unitLabel = unit ? UNIT_SPECS[unit.spec].name : this.t('boardForestCard');
+      button.setAttribute('aria-label', `${this.cellCode(cell.row, cell.col)}, ${this.armyName(cell.owner)}, ${unitLabel}`);
+      nodes.push(button);
+    }
+    this.options.grid.replaceChildren(...nodes);
+  }
+
+  private renderSquads(): void {
+    const state = this.state;
+    if (!state) return;
+    const container = this.options.squads;
+    container.replaceChildren();
+    const ownTitle = document.createElement('h3');
+    ownTitle.textContent = this.t('boardYourSquad');
+    const ownList = document.createElement('ul');
+    ownList.className = 'sp-board-squad-list';
+    for (const unit of state.squads.us) {
+      const spec = UNIT_SPECS[unit.spec];
+      const item = document.createElement('li');
+      item.textContent = `${spec.name} · ▲${spec.armor} ✦${spec.firepower} · ${unit.revealed ? this.t('boardRevealed') : this.t('boardHidden')}${unit.blocked ? ` · ${this.t('boardBlocked')}` : ''}`;
+      ownList.append(item);
+    }
+    if (state.squads.us.length === 0) {
+      const item = document.createElement('li');
+      item.textContent = this.t('boardNoUnits');
+      ownList.append(item);
+    }
+    const enemyTitle = document.createElement('h3');
+    const enemyRemaining = state.squads.de.length;
+    enemyTitle.textContent = `${this.t('boardEnemySquad')} · ${this.t('boardEnemyCount', { n: enemyRemaining })}`;
+    const enemyList = document.createElement('ul');
+    enemyList.className = 'sp-board-squad-list';
+    for (const cell of state.cells) {
+      if (cell.unit?.army !== ENEMY || !cell.unit.revealed) continue;
+      const spec = UNIT_SPECS[cell.unit.spec];
+      const item = document.createElement('li');
+      item.textContent = `${spec.name} · ▲${spec.armor} ✦${spec.firepower} · ${this.cellCode(cell.row, cell.col)}`;
+      enemyList.append(item);
+    }
+    container.append(ownTitle, ownList, enemyTitle, enemyList);
+  }
+
+  private button(label: string, onClick: () => void, options: { primary?: boolean; disabled?: boolean } = {}): HTMLButtonElement {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = `ag-button${options.primary ? ' ag-button--primary' : ''}`;
+    button.textContent = label;
+    button.disabled = Boolean(options.disabled);
+    button.addEventListener('click', onClick);
+    return button;
+  }
+
+  private note(text: string): HTMLParagraphElement {
+    const paragraph = document.createElement('p');
+    paragraph.className = 'sp-board-note';
+    paragraph.textContent = text;
+    return paragraph;
+  }
+
+  private renderActions(): void {
+    const state = this.state;
+    if (!state) return;
+    const container = this.options.actions;
+    container.replaceChildren();
+    if (this.mode === 'squad') {
+      this.renderSquadBuilder(container);
+      return;
+    }
+    if (this.mode === 'deploy') {
+      container.append(
+        this.note(this.t('boardDeployHint')),
+        this.button(this.t('boardBegin'), () => this.beginBattle(), { primary: true }),
+        this.button(this.t('boardChangeSquad'), () => {
+          this.mode = 'squad';
+          this.deployment = [];
+          this.swap = null;
+          this.render();
+        }),
+      );
+      return;
+    }
+    if (state.phase === 'over') {
+      container.append(this.note(this.t('boardBattleOver')));
+      return;
+    }
+    if (state.turn === ENEMY) {
+      container.append(this.note(this.t('boardEnemyThinking')));
+      return;
+    }
+    const pending = state.pending;
+    if (pending?.kind === 'move') {
+      container.append(
+        this.note(pending.afterExplore ? this.t('boardMoveAfterExplore') : this.t('boardMoveHint')),
+        this.button(this.t('boardConfirmMove'), () => this.confirmMove(), { primary: true }),
+        this.button(pending.afterExplore ? this.t('boardSkipMove') : this.t('boardCancel'), () => this.cancelMove()),
+      );
+      return;
+    }
+    if (pending?.kind === 'fire') {
+      this.renderFirePanel(container, pending.targetIndex);
+      return;
+    }
+    if (this.armed) {
+      const key = this.armed === 'move' ? 'boardPickQuadrant' : this.armed === 'explore' ? 'boardPickExplore' : 'boardPickSearch';
+      container.append(this.note(this.t(key)), this.button(this.t('boardCancel'), () => {
+        this.armed = null;
+        this.render();
+      }));
+      return;
+    }
+    const actions = availableActions(state, PLAYER);
+    const hasAction = actions.moveQuadrants.length + actions.exploreQuadrants.length + actions.searchTargets.length > 0;
+    container.append(
+      this.button(this.t('boardMove'), () => {
+        this.armed = 'move';
+        this.render();
+      }, { disabled: actions.moveQuadrants.length === 0 }),
+      this.button(this.t('boardExplore'), () => {
+        this.armed = 'explore';
+        this.render();
+      }, { disabled: actions.exploreQuadrants.length === 0 }),
+      this.button(this.t('boardSearch'), () => {
+        this.armed = 'search';
+        this.render();
+      }, { disabled: actions.searchTargets.length === 0 }),
+    );
+    if (!hasAction) {
+      container.append(this.button(this.t('boardPass'), () => {
+        const current = this.state;
+        if (!current) return;
+        // No legal action: hand the turn over through the move/pass rules.
+        this.sound('select');
+        this.passWithoutAction(current);
+      }));
+    }
+  }
+
+  private passWithoutAction(state: BoardState): void {
+    // The rulebook has no explicit pass: when nothing is legal we simply hand
+    // the turn over, which is the only way to keep the battle moving.
+    passTurn(state);
+    this.afterAction();
+  }
+
+  private renderSquadBuilder(container: HTMLElement): void {
+    const state = this.state;
+    if (!state) return;
+    const scenario = SCENARIOS[state.scenario];
+    const points = squadPoints(this.selection);
+    container.append(
+      this.note(this.t('boardSquadHint', { points: scenario.points, max: scenario.maxUnits })),
+      this.note(this.t('boardSquadPoints', { points, max: scenario.points, units: this.selection.length, maxUnits: scenario.maxUnits })),
+    );
+    if (this.selection.length > 0) {
+      const chips = document.createElement('div');
+      chips.className = 'sp-board-chips';
+      this.selection.forEach((id, i) => {
+        const chip = this.button(UNIT_SPECS[id].name, () => {
+          this.selection.splice(i, 1);
+          this.render();
+        });
+        chip.classList.add('sp-board-chip');
+        chips.append(chip);
+      });
+      container.append(chips);
+    }
+    const list = document.createElement('div');
+    list.className = 'sp-board-unit-list';
+    const seen = new Set<UnitId>();
+    for (const id of UNIT_ROSTER.us) {
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const spec = UNIT_SPECS[id];
+      const available = rosterCount('us', id);
+      const selected = this.selection.filter(entry => entry === id).length;
+      const disabled =
+        selected >= available ||
+        this.selection.length >= scenario.maxUnits ||
+        points + spec.points > scenario.points;
+      const button = this.button(`${spec.name} · ▲${spec.armor} ✦${spec.firepower} · ${spec.points} pt (${selected}/${available})`, () => {
+        this.selection.push(id);
+        this.render();
+      }, { disabled });
+      button.classList.add('sp-board-unit');
+      list.append(button);
+    }
+    container.append(list);
+    container.append(
+      this.button(this.t('boardDeploy'), () => {
+        const current = this.state;
+        if (!current) return;
+        const result = setSquad(current, PLAYER, this.selection);
+        if (!result.ok) {
+          this.render();
+          return;
+        }
+        const row = current.rows - 1;
+        this.deployment = this.selection.map((_, i) => row * current.cols + i);
+        this.mode = 'deploy';
+        this.swap = null;
+        this.sound('select');
+        this.render();
+      }, { primary: true, disabled: this.selection.length === 0 || points > scenario.points }),
+    );
+  }
+
+  private renderFirePanel(container: HTMLElement, targetIndex: number): void {
+    const state = this.state;
+    if (!state) return;
+    const targetCell = cellAt(state, targetIndex);
+    const target = targetCell.unit;
+    if (!target) return;
+    const targetSpec = UNIT_SPECS[target.spec];
+    const attackers = this.attackersFor(targetIndex);
+    container.append(
+      this.note(this.t('boardFireTarget', { unit: targetSpec.name, cell: this.cellCode(targetCell.row, targetCell.col) })),
+    );
+    if (attackers.length === 0) {
+      container.append(
+        this.note(this.t('boardNoAttacker')),
+        this.button(this.t('boardSkipFire'), () => this.skipFire(), { primary: true }),
+      );
+      return;
+    }
+    if (this.attackerIndex === null) {
+      container.append(this.note(this.t('boardPickAttacker')));
+      container.append(this.button(this.t('boardSkipFire'), () => this.skipFire()));
+      return;
+    }
+    const attackerCell = cellAt(state, this.attackerIndex);
+    const attacker = attackerCell.unit;
+    if (!attacker) return;
+    const hand = firingHand(state, this.attackerIndex, targetIndex);
+    const odds = Math.round(hitChance(hand) * 100);
+    container.append(
+      this.note(this.t('boardFireHand', {
+        attacker: UNIT_SPECS[attacker.spec].name,
+        range: hand.missRange,
+        armor: hand.missArmor,
+        hit: hand.hit,
+        total: hand.total,
+      })),
+      this.note(this.t('boardFireOdds', { odds })),
+      this.button(this.t('boardFire'), () => this.fire(), { primary: true }),
+      this.button(this.t('boardSkipFire'), () => this.skipFire()),
+    );
+  }
+
+  private renderLog(): void {
+    const state = this.state;
+    if (!state) return;
+    const container = this.options.log;
+    container.replaceChildren();
+    const entries = state.log.slice(-12).reverse();
+    for (const entry of entries) {
+      const item = document.createElement('li');
+      item.textContent = this.logText(entry);
+      container.append(item);
+    }
+  }
+
+  private logText(entry: BoardLogEntry): string {
+    switch (entry.kind) {
+      case 'turn':
+        return this.t('boardLogTurn', { army: this.armyName(entry.army), round: entry.round });
+      case 'squad':
+        return this.t('boardLogSquad', {
+          army: this.armyName(entry.army),
+          units: entry.units.map(id => UNIT_SPECS[id].name).join(', '),
+          points: entry.points,
+        });
+      case 'deploy':
+        return this.t('boardLogDeploy', { army: this.armyName(entry.army) });
+      case 'move':
+        return this.t('boardLogMove', { army: this.armyName(entry.army) });
+      case 'exploreGained':
+        return this.t('boardLogExploreGained', { army: this.armyName(entry.army) });
+      case 'exploreFound':
+        return this.t('boardLogExploreFound', {
+          army: this.armyName(entry.army),
+          unit: UNIT_SPECS[entry.unit].name,
+          cell: this.cellCode(entry.row, entry.col),
+        });
+      case 'searchEmpty':
+        return this.t('boardLogSearchEmpty', { cell: this.cellCode(entry.row, entry.col) });
+      case 'searchFound':
+        return this.t('boardLogSearchFound', {
+          unit: UNIT_SPECS[entry.unit].name,
+          cell: this.cellCode(entry.row, entry.col),
+        });
+      case 'fire':
+        return this.t('boardLogFire', {
+          attacker: UNIT_SPECS[entry.attacker].name,
+          target: UNIT_SPECS[entry.target].name,
+          range: entry.range,
+          result: entry.hit ? this.t('boardLogHit') : this.t('boardLogMiss'),
+        });
+      case 'destroyed':
+        return this.t('boardLogDestroyed', { unit: UNIT_SPECS[entry.unit].name });
+      case 'pass':
+        return this.t('boardLogPass', { army: this.armyName(entry.army) });
+      case 'draw':
+        return this.t('boardLogDraw');
+      case 'victory':
+        return this.t('boardLogVictory', {
+          army: this.armyName(entry.army),
+          reason: this.t(entry.reason === 'supply' ? 'boardReasonSupply' : 'boardReasonSquad'),
+        });
+      default:
+        return '';
+    }
+  }
+
+  private renderResult(): void {
+    const state = this.state;
+    if (!state) return;
+    const over = state.phase === 'over';
+    this.options.result.hidden = !over;
+    if (!over) return;
+    const winner = state.winner;
+    this.options.resultTitle.textContent =
+      winner === null ? this.t('boardDrawTitle') : this.t(winner === 'us' ? 'boardVictoryUs' : 'boardVictoryDe');
+    this.options.resultReason.textContent =
+      winner === null
+        ? this.t('boardReasonRounds')
+        : this.t(state.winReason === 'supply' ? 'boardReasonSupply' : 'boardReasonSquad');
+    if (!this.resultAnnounced) {
+      this.resultAnnounced = true;
+      this.sound(winner === 'us' ? 'win' : 'lose');
+    }
+  }
+
+  // ---- Interactions ------------------------------------------------------
+
+  private onCellClick(index: number): void {
+    const state = this.state;
+    if (!state) return;
+    if (this.mode === 'deploy') {
+      this.swapDeployment(index);
+      return;
+    }
+    if (state.phase !== 'playing' || state.turn !== PLAYER) return;
+    const pending = state.pending;
+    if (pending?.kind === 'move') {
+      this.swapQuadrantCell(index, pending.quadrant);
+      return;
+    }
+    if (pending?.kind === 'fire') {
+      if (!this.attackersFor(pending.targetIndex).includes(index)) return;
+      this.attackerIndex = index;
+      this.sound('select');
+      this.render();
+      return;
+    }
+    if (this.armed === 'move') {
+      const quadrant = quadrantOf(state, index);
+      if (!availableActions(state, PLAYER).moveQuadrants.includes(quadrant)) return;
+      startMove(state, quadrant);
+      this.armed = null;
+      this.swap = null;
+      this.moveAssignment = quadrantCells(state, quadrant);
+      this.sound('move');
+      this.render();
+      return;
+    }
+    if (this.armed === 'explore') {
+      const quadrant = quadrantOf(state, index);
+      if (!availableActions(state, PLAYER).exploreQuadrants.includes(quadrant)) return;
+      exploreQuadrant(state, quadrant);
+      this.armed = null;
+      this.swap = null;
+      if (state.pending?.kind === 'move') {
+        this.moveAssignment = quadrantCells(state, quadrant);
+      }
+      this.sound('move');
+      this.afterAction();
+      return;
+    }
+    if (this.armed === 'search') {
+      if (!availableActions(state, PLAYER).searchTargets.includes(index)) return;
+      searchCell(state, index);
+      this.armed = null;
+      this.attackerIndex = null;
+      this.sound('select');
+      this.afterAction();
+    }
+  }
+
+  private swapDeployment(index: number): void {
+    const state = this.state;
+    if (!state) return;
+    const row = state.rows - 1;
+    if (cellAt(state, index).row !== row) return;
+    if (this.swap === null) {
+      this.swap = index;
+    } else if (this.swap === index) {
+      this.swap = null;
+    } else {
+      const first = this.swap;
+      const a = this.deployment.indexOf(first);
+      const b = this.deployment.indexOf(index);
+      if (a >= 0 && b >= 0) {
+        const temp = this.deployment[a] ?? index;
+        this.deployment[a] = this.deployment[b] ?? first;
+        this.deployment[b] = temp;
+      } else if (a >= 0) {
+        this.deployment[a] = index;
+      } else if (b >= 0) {
+        this.deployment[b] = first;
+      }
+      this.swap = null;
+    }
+    this.render();
+  }
+
+  private swapQuadrantCell(index: number, quadrant: number): void {
+    const state = this.state;
+    if (!state) return;
+    const indices = quadrantCells(state, quadrant);
+    const slot = indices.indexOf(index);
+    if (slot < 0) return;
+    if (this.swap === null) {
+      this.swap = index;
+      this.render();
+      return;
+    }
+    if (this.swap === index) {
+      this.swap = null;
+      this.render();
+      return;
+    }
+    const firstSlot = indices.indexOf(this.swap);
+    if (firstSlot < 0) {
+      this.swap = null;
+      this.render();
+      return;
+    }
+    const blocked = indices.map(cellIndex => Boolean(cellAt(state, cellIndex).unit?.blocked));
+    const sourceA = this.moveAssignment[firstSlot];
+    const sourceB = this.moveAssignment[slot];
+    const touchesBlocked =
+      blocked[firstSlot] ||
+      blocked[slot] ||
+      (sourceA !== undefined && Boolean(cellAt(state, sourceA).unit?.blocked)) ||
+      (sourceB !== undefined && Boolean(cellAt(state, sourceB).unit?.blocked));
+    if (!touchesBlocked) {
+      this.moveAssignment[firstSlot] = sourceB ?? index;
+      this.moveAssignment[slot] = sourceA ?? this.swap;
+      this.sound('select');
+    }
+    this.swap = null;
+    this.render();
+  }
+
+  private confirmMove(): void {
+    const state = this.state;
+    if (!state) return;
+    applyMove(state, this.moveAssignment);
+    this.moveAssignment = [];
+    this.swap = null;
+    this.sound('move');
+    this.afterAction();
+  }
+
+  private cancelMove(): void {
+    const state = this.state;
+    if (!state) return;
+    const pending = state.pending;
+    declineMove(state);
+    this.moveAssignment = [];
+    this.swap = null;
+    this.render();
+    if (!pending || pending.kind !== 'move' || pending.afterExplore) this.scheduleAi();
+  }
+
+  private fire(): void {
+    const state = this.state;
+    if (!state || this.attackerIndex === null) return;
+    const before = state.log.length;
+    fireAt(state, this.attackerIndex);
+    this.attackerIndex = null;
+    this.sound(state.log.slice(before).some(entry => entry.kind === 'destroyed') ? 'hit' : 'miss');
+    this.afterAction();
+  }
+
+  private skipFire(): void {
+    const state = this.state;
+    if (!state) return;
+    declineFire(state);
+    this.attackerIndex = null;
+    this.afterAction();
+  }
+
+  private beginBattle(): void {
+    const state = this.state;
+    if (!state || this.mode !== 'deploy') return;
+    deploySquad(state, PLAYER, this.deployment);
+    const aiSquad = autoSquad(state, ENEMY);
+    setSquad(state, ENEMY, aiSquad);
+    const row = 0;
+    deploySquad(state, ENEMY, aiSquad.map((_, i) => row * state.cols + i));
+    this.mode = 'playing';
+    this.selection = [];
+    this.deployment = [];
+    this.swap = null;
+    this.sound('select');
+    this.render();
+  }
+
+  private afterAction(): void {
+    this.render();
+    this.scheduleAi();
+  }
+
+  // ---- Debug -------------------------------------------------------------
+
+  snapshot(): Record<string, unknown> {
+    const state = this.state;
+    const pick = (unit: BoardUnit): Record<string, unknown> => ({
+      id: unit.spec,
+      name: UNIT_SPECS[unit.spec].name,
+      army: unit.army,
+      armor: UNIT_SPECS[unit.spec].armor,
+      firepower: UNIT_SPECS[unit.spec].firepower,
+      points: UNIT_SPECS[unit.spec].points,
+      revealed: unit.revealed,
+      blocked: unit.blocked,
+    });
+    if (!state) return { open: this.openFlag, mode: this.mode };
+    return {
+      open: this.openFlag,
+      mode: this.mode,
+      phase: state.phase,
+      turn: state.turn,
+      round: state.round,
+      winner: state.winner,
+      winReason: state.winReason,
+      pending: state.pending?.kind ?? null,
+      armed: this.armed,
+      points: squadPoints(this.selection),
+      selection: [...this.selection],
+      playerSquad: state.squads.us.map(pick),
+      enemySquad: state.squads.de.map(pick),
+      cells: state.cells.map(cell => ({
+        index: cell.index,
+        row: cell.row,
+        col: cell.col,
+        owner: cell.owner,
+        unit: cell.unit ? { id: cell.unit.spec, army: cell.unit.army, revealed: cell.unit.revealed } : null,
+      })),
+      logLength: state.log.length,
+      lastLog: state.log.at(-1)?.kind ?? null,
+      shots: state.shots,
+      hits: state.hits,
+    };
+  }
+}

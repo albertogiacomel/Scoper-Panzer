@@ -1,6 +1,6 @@
-# Verifica - Scoper Panzer
+# Verifica - Scope Panzer
 
-Data: 2026-12-22 (UTC). Ambiente: Windows, Node v27.0.0-alpha.0, npm 12.2.3, Microsoft Edge headless (`C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe`), Playwright 1.64.1, TypeScript 5.8.2. Working directory dei comandi: `C:\Users\albyw\projects\source\Scoper-Panzer`.
+Data: 2026-12-23 (UTC). Ambiente: Windows, Node v27.0.0-alpha.0, npm 12.2.3, Microsoft Edge headless (`C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe`), Playwright 1.64.1, TypeScript 5.8.2. Working directory dei comandi: `C:\Users\albyw\projects\source\Scoper-Panzer`.
 
 ## 1. Build
 
@@ -8,20 +8,22 @@ Comando: `npm run build` (equivale a `node scripts/build.js`).
 
 ```
 PASS videogames-kit 0.3.0: 17 files verified (66682 bytes), source 5b7b3285fe33
-Build verified: 33 static files, 340738 bytes (12 app files), budget 600000 bytes
-  dist entrypoint: dist/index.html · sha256 55eb3b5af196ff54
+Build verified: 36 static files, 421317 bytes (15 app files), budget 600000 bytes
+  dist entrypoint: dist/index.html · sha256 0f5596204e857a48
 ```
 
 - Il manifest vendorizzato (`vendor/videogames-kit/manifest.json`) corrisponde al commit `5b7b3285fe33108cfac38b8229b72ac12cba9f21` con `dirty: false`; ogni build esegue `node scripts/vendor-kit.js --check` e fallisce su hash, versione o file non gestiti.
 - `tsc -p tsconfig.json` in modalità strict con `noUncheckedIndexedAccess`, `NodeNext`, output `dist/js/`; ogni file `.js` di `dist/` passa `node --check`.
-- Budget statico: 340.738 byte su 600.000 (56,8%). `index.html` non carica risorse http(s) esterne; il controllo fallisce in caso contrario.
+- Budget statico: 421.317 byte su 600.000 (70,2%). `index.html` non carica risorse http(s) esterne; il controllo fallisce in caso contrario.
 - Ottimizzazione: `build.js` legge i file e verifica `node --check` in parallelo (pool limitato a 8 worker) invece che in sequenza; l'output è identico (stesso conteggio byte e sha256).
 - Texture dinamiche: il terreno è generato in tempo reale al primo uso e cachato per ambientazione/variante/tema (tile offscreen 512×512 con rumore fBm multi-ottava, landmark wrapped e dettagli, poi tiling con `drawImage`, più veloce di `createPattern` secondo le best practice raccolte); un sottile strato animato (motes) viene disegnato per frame. Benchmark E2E: ~0,48 ms/frame di render su 120 frame e ~3,1 ms per la generazione una tantum del tile.
 - Nessun file del kit è stato modificato: il limite `colorblind` dello `SettingsStore` del kit è risolto lato consumer in `src/settings.ts` (vedi punto 4).
 
 ## 2. Test unitari
 
-Comando: `npm test` (`node scripts/build.js && node --test tests`). Esito: **40/40 pass**.
+Comando: `npm test` (`node scripts/build.js && node --test tests`). Esito: **61/61 pass**.
+
+- `tests/board.test.mjs` (21 test): campo 6×4 con metà righe per armata, quadrati 2×2, validazione squadriglia (mazzo, punti, tetto unità), `autoSquad` sempre legale, schieramento e avvio del turno americano, movimento con riordino/occultamento e rifiuto dei quadrati non controllati, blocco dei carri pesanti dopo il tiro, conquista in esplorazione con movimento opzionale, esplorazione che rivela un'unità nascosta, ricerca a vuoto che chiude il turno e ricerca che apre il tiro, composizione della mano (gittata+corazza+potenza), corazza superiore solo a gittata 1, profilo basso StuG, correzione del tiro consecutivo, risoluzione del colpo, vittoria per squadriglia distrutta e per linea di rifornimento tagliata, AI contro AI che termina e replica identica per seed, mazzo di 18 carte coerente col regolamento.
 
 - `tests/environment.test.mjs` (7 test): 6 ambientazioni con id unici e palette complete (chiara e scura), ciclo per ondata (`deserto → montagna → mare → bosco → città → orbita` e ritorno), fallback su ondata non valida, scelta della superficie per tema, hash deterministico con seed, in `[0, 1)` e ben distribuito, value noise tileable e in range, fBm deterministico, normalizzato e tileable.
 
@@ -33,15 +35,16 @@ Comando: `npm test` (`node scripts/build.js && node --test tests`). Esito: **40/
 
 ## 3. Test end-to-end nel browser
 
-Comando: `npm run test:browser` (`node scripts/build.js && node scripts/browser-test.js`). Esito: **38/38 controlli superati**, 22 screenshot in `artifacts/`, report macchina in `artifacts/report.json`.
+Comando: `npm run test:browser` (`node scripts/build.js && node scripts/browser-test.js`). Esito: **39/39 controlli superati**, 24 screenshot in `artifacts/`, report macchina in `artifacts/report.json`.
 
 Ambiente del test: server statico locale `scripts/serve.js` su `127.0.0.1` (porta effimera), Edge headless via Playwright; nessuna richiesta esterna, nessuna risposta = 400, nessun errore di pagina, nessun errore di console.
 
 Controlli superati:
 
-1. Boot: `window.__scoperReady` in ~0,2 s; titolo "Scoper Panzer — svela i panzer nascosti"; overlay iniziale attivo; stato salvataggio `empty`; CTA "Inizia la missione" abilitata.
+1. Boot: `window.__scoperReady` in ~0,2 s; titolo "Scope Panzer — svela i panzer nascosti"; overlay iniziale attivo; stato salvataggio `empty`; CTA "Inizia la missione" abilitata.
 2. Layout 1280×800: HUD 6 colonne uguali su 1 riga (scarto larghezze 0 px), nessun overflow orizzontale, nessun elemento oltre il viewport.
-3. Pannello Aiuto dal pulsante "Aiuto": dialog modale aperto, 4 card su 4 colonne di larghezza uguale, dialog 920×299 dentro il viewport, nessun overflow; chiusura dal pulsante "Chiudi"; screenshot `01b-help-dialog.png`.
+3. Pannello Aiuto dal pulsante "Aiuto": dialog modale aperto, 5 card su 4 colonne di larghezza uguale, dialog dentro il viewport, nessun overflow; chiusura dal pulsante "Chiudi"; screenshot `01b-help-dialog.png`.
+3b. Variante a carte ("Gioca con le regole originali"): griglia 6×4 con 24 carte, squadriglia da 12 punti / 4 unità (Bazooka, Stuart, Hellcat, Sherman), schieramento e avvio della battaglia col turno americano, unità tedesche nascoste, esplorazione di un quadrato conteso con movimento opzionale confermato, risposta dell'AI e round successivo, 4 colonne e nessun overflow a 390 px, ritorno all'arcade dal pulsante Menu; screenshot `16-board.png`, `17-board-mobile.png`.
 4. Layout 390×844: HUD 2 colonne × 3 righe, nessun overflow.
 5. Layout 320×640: HUD 2 colonne × 3 righe, nessun overflow.
 6. Avvio partita: hp 4/4, ondata 1, 4 panzer in coda.
@@ -77,7 +80,7 @@ Controlli superati:
 36. Fullscreen fallback (simulazione iPhone senza Fullscreen API: `requestFullscreen` rifiutato): classe `ag-fullscreen` + `body.fullscreen-mode` senza elemento nativo, brand nascosto, HUD, pulsante Aiuto e controlli di uscita visibili, nessuno scroll; screenshot `14-fullscreen-fallback.png`.
 37. Uscita dal fallback fullscreen: classe rimossa, chrome ripristinato.
 
-Screenshot prodotti in `artifacts/`: `01-start-1280.png`, `01b-help-dialog.png`, `02-start-390.png`, `03-start-320.png`, `04-playing.png`, `05-pause.png`, `06-settings-dark.png`, `06b-settings-colorblind.png`, `07-gameover.png`, `08-pause-settings.png`, `09-mobile-start.png`, `10-mobile-playing.png`, `11-mobile-touch.png`, `12-fullscreen.png`, `13-landscape.png`, `14-fullscreen-fallback.png`, `15-env-1-deserto.png`, `15-env-2-montagna.png`, `15-env-3-mare.png`, `15-env-4-bosco.png`, `15-env-5-citta.png`, `15-env-6-sci-fi.png`.
+Screenshot prodotti in `artifacts/`: `01-start-1280.png`, `01b-help-dialog.png`, `02-start-390.png`, `03-start-320.png`, `04-playing.png`, `05-pause.png`, `06-settings-dark.png`, `06b-settings-colorblind.png`, `07-gameover.png`, `08-pause-settings.png`, `09-mobile-start.png`, `10-mobile-playing.png`, `11-mobile-touch.png`, `12-fullscreen.png`, `13-landscape.png`, `14-fullscreen-fallback.png`, `15-env-1-deserto.png`, `15-env-2-montagna.png`, `15-env-3-mare.png`, `15-env-4-bosco.png`, `15-env-5-citta.png`, `15-env-6-sci-fi.png`, `16-board.png`, `17-board-mobile.png`.
 
 Scenari preparati dall'hook di debug (solo localhost): i nemici svelati usati per verificare uccisione/punteggio, le due sequenze di game over e `setWave` per fotografare le sei ambientazioni. Movimento, mira, sparo, sonar, pausa, dialog, temi, lingua, salvataggi, retry, menu e touch passano tutti dai percorsi reali di DOM/input.
 
@@ -104,12 +107,12 @@ Fix senza toccare il kit:
 
 ## 6. Deploy live (Cloudflare Pages) e repository GitHub
 
-Data: 2026-12-22 (UTC).
+Data: 2026-12-23 (UTC).
 
 ### Cloudflare Pages
 
 - Progetto Pages: `scoper-panzer` (account Cloudflare `291702df...`, produzione `main`), sottodominio `scoper-panzer.pages.dev`.
-- Deploy: `wrangler@4.151.3 pages deploy dist --project-name=scoper-panzer --branch=main --commit-dirty=true` → ultimo deployment `https://8088bd65.scoper-panzer.pages.dev` (33 file totali, 1 caricato), stage `deploy` `success`.
+- Deploy: `wrangler@4.151.3 pages deploy dist --project-name=scoper-panzer --branch=main --commit-dirty=true` → ultimo deployment `https://98ec093d.scoper-panzer.pages.dev` (36 file totali, 10 caricati), stage `deploy` `success`.
 - Verifica aggiuntiva sul dominio: `manifest.webmanifest` 200 `application/manifest+json`, `icon-192.png` e `icon-512.png` 200 `image/png`.
 - Dominio: `panzer.giacomel.info` collegato al progetto Pages (`status=active`, verifica `active`, validazione `active`); record DNS `CNAME panzer.giacomel.info → scoper-panzer.pages.dev`, `proxied=true`.
 - Regola firewall di zona `http_request_firewall_custom` "Block unconfigured wildcard hostnames": aggiunto `panzer.giacomel.info` all'allowlist degli host configurati (senza questa modifica il traffico su `panzer.giacomel.info` veniva bloccato con HTTP 403 "Sorry, you have been blocked").
@@ -120,13 +123,13 @@ Data: 2026-12-22 (UTC).
 Comando: `node scripts/live-check.js` (Edge headless via Playwright su `https://panzer.giacomel.info/`, rieseguito dopo l'ultimo deploy). Esito: **5/5 controlli superati**, screenshot `artifacts/live-playing.png`, report `artifacts/live-report.json`.
 
 1. HTTPS: `status=200`, `content-type=text/html; charset=utf-8`, `server=cloudflare`.
-2. Boot live: titolo "Scoper Panzer — svela i panzer nascosti", `lang=it`, canvas 1104×689, `window.__scoperReady=true`, `window.__scoperDebug=undefined` (hook assente fuori da localhost), nessun banner di errore.
-3. Asset: 25 risorse caricate, tutte same-origin su `panzer.giacomel.info`.
-4. Avvio partita: clic su "Inizia la missione" → overlay iniziale nascosto, HUD ondata `1`, vite `♥♥♥♥`, canvas con 301 colori distinti (rendering attivo).
+2. Boot live: titolo "Scope Panzer — svela i panzer nascosti", `lang=it`, canvas 1104×689, `window.__scoperReady=true`, `window.__scoperDebug=undefined` (hook assente fuori da localhost), nessun banner di errore.
+3. Asset: 29 risorse caricate, tutte same-origin su `panzer.giacomel.info`.
+4. Avvio partita: clic su "Inizia la missione" → overlay iniziale nascosto, HUD ondata `1`, vite `♥♥♥♥`, canvas con 491 colori distinti (rendering attivo).
 5. Pulizia: nessun errore di console, nessun errore di pagina, nessuna richiesta fallita.
 
 ### Repository GitHub
 
 - Repository pubblico `https://github.com/albertogiacomel/Scoper-Panzer` (account `albertogiacomel`), branch predefinito `main`.
-- Working copy locale (`git init -b main`, remote `origin = https://github.com/albertogiacomel/Scoper-Panzer.git`), commit radice `f735ab402bc84735c67a0ad368d951575bd88f0c` con 44 file (6.856 righe), push con `git push -u origin main`.
+- Working copy locale con remote `origin = https://github.com/albertogiacomel/Scoper-Panzer.git`.
 - Verifica: `git ls-remote origin refs/heads/main` = HEAD locale; `gh repo view --json isEmpty` → `false`.
