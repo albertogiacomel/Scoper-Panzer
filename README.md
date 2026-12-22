@@ -41,7 +41,14 @@ npm run check:types  # solo tsc --noEmit
 npm run sync:kit     # ri-vendorizza il kit da ../videogames-kit (solo se il kit cambia)
 ```
 
-`npm run build` fallisce se il budget statico di `dist/` supera 600.000 byte o se `index.html` carica script/fogli di stile esterni. Il build attuale pesa circa 193 KB su 28 file.
+`npm run build` fallisce se il budget statico di `dist/` supera 600.000 byte o se `index.html` carica script/fogli di stile esterni. Il build attuale pesa circa 204 KB su 29 file.
+
+## Mobile e iOS
+
+- Pensato per il telefono in **orizzontale**: sotto 560px di altezza la shell occupa il viewport, l'HUD diventa una riga compatta a 6 celle, i pulsanti Pausa/Sonar flottano sulla mappa e guida/footer escono dal layout. In verticale su touch appare l'invito a ruotare il telefono (IT/EN).
+- Su iOS (Edge usa WebKit) il fullscreen nativo non esiste su iPhone: il controller del kit passa al fallback CSS (`ag-fullscreen` + `fullscreen-mode`), che nasconde header e guida lasciando i controlli per uscire.
+- Rispetto delle safe-area (notch, home indicator), niente callout/selezione/evidenziazione al tocco sul canvas, niente rimbalzo di pagina (`overscroll-behavior: none`) e fallback `vh` per i browser senza `dvh/svh`.
+- Aggiunta alla schermata Home supportata: `apple-touch-icon.png` (180×180) e metadati `apple-mobile-web-app-*`.
 
 ## Architettura
 
@@ -94,6 +101,7 @@ L'esito dell'ultima esecuzione (build, test unitari, test browser, misure di lay
 - Schermo intero: pulsante del kit; in fullscreen il brand dell'header e la sezione "Come si gioca" escono dal layout, la mappa occupa il viewport e i controlli del kit (impostazioni, audio, esci) restano raggiungibili. Verificato in Edge headless con Fullscreen API nativa (`12-fullscreen.png`); il fallback CSS usato quando la Fullscreen API è negata non è testato su hardware reale (UNVERIFIED).
 - Audio: i suoni sono sintetizzati via Web Audio dal kit e sbloccati al primo gesto; l'output udibile non è verificabile in headless (UNVERIFIED).
 - Touch: verificato con eventi touch sintetizzati via CDP in Edge headless, non su dispositivo fisico.
+- iOS/Edge su iPhone: layout landscape, safe-area, metadati e fallback fullscreen verificati in emulazione Edge headless (con `requestFullscreen` rifiutato simulato); non su iPhone/iPad reale → UNVERIFIED.
 
 ## Deploy
 

@@ -27,7 +27,7 @@ await mkdir(dist, { recursive: true });
 
 run([tscBin, '-p', 'tsconfig.json']);
 
-for (const file of ['index.html', 'styles.css', 'icon.svg']) {
+for (const file of ['index.html', 'styles.css', 'icon.svg', 'apple-touch-icon.png']) {
   await cp(join(root, file), join(dist, file));
 }
 await cp(join(root, 'vendor', 'videogames-kit'), join(dist, 'vendor', 'videogames-kit'), { recursive: true });

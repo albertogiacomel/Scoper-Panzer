@@ -4,6 +4,16 @@
   background: #fbf8f0;
 }
 
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+html,
+body {
+  overscroll-behavior: none;
+}
+
 :root:has(.ag-game[data-ag-theme='dark']) {
   background: #151b30;
 }
@@ -13,16 +23,43 @@
 }
 
 .ag-game {
+  min-height: 100vh;
   min-height: 100dvh;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .sp-shell {
   max-width: 1180px;
   margin-inline: auto;
   padding: clamp(12px, 2.4vw, 28px) clamp(12px, 2.4vw, 24px) 32px;
+  padding:
+    max(clamp(12px, 2.4vw, 28px), env(safe-area-inset-top, 0px))
+    max(clamp(12px, 2.4vw, 24px), env(safe-area-inset-right, 0px))
+    max(32px, env(safe-area-inset-bottom, 0px))
+    max(clamp(12px, 2.4vw, 24px), env(safe-area-inset-left, 0px));
   display: flex;
   flex-direction: column;
   gap: 16px;
+}
+
+/* Portrait hint: the game is meant to be played in landscape on phones. */
+.sp-rotate-hint {
+  display: none;
+  margin: 0;
+}
+
+@media (orientation: portrait) and (pointer: coarse) {
+  .sp-rotate-hint {
+    display: block;
+    padding: 8px 12px;
+    border: 1px solid var(--ag-border);
+    border-radius: 10px;
+    background: var(--ag-panel);
+    color: var(--ag-ink);
+    font-size: 0.875rem;
+    line-height: 1.4;
+    text-align: center;
+  }
 }
 
 /* Header */
@@ -222,6 +259,9 @@
   background: var(--sp-ground);
   cursor: crosshair;
   touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
 }
 
 .stage canvas:focus-visible {
@@ -587,6 +627,7 @@ body.fullscreen-mode .sp-stat {
 }
 
 body.fullscreen-mode .ag-game {
+  height: 100vh;
   height: 100dvh;
   min-height: 0;
 }
@@ -595,7 +636,11 @@ body.fullscreen-mode .sp-shell {
   height: 100%;
   min-height: 0;
   max-width: none;
-  padding: 8px;
+  padding:
+    max(8px, env(safe-area-inset-top, 0px))
+    max(8px, env(safe-area-inset-right, 0px))
+    max(8px, env(safe-area-inset-bottom, 0px))
+    max(8px, env(safe-area-inset-left, 0px));
   gap: 8px;
   box-sizing: border-box;
 }
@@ -666,6 +711,123 @@ body.fullscreen-mode .stage {
 
   .sp-results {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Phones in landscape: the battlefield owns the viewport, with the HUD on one
+   compact row and the pause/sonar buttons floating over the map. */
+@media (orientation: landscape) and (max-height: 560px) {
+  body {
+    margin: 0;
+  }
+
+  .ag-game {
+    height: 100vh;
+    height: 100svh;
+    min-height: 0;
+  }
+
+  .sp-shell {
+    height: 100%;
+    min-height: 0;
+    max-width: none;
+    gap: 6px;
+    box-sizing: border-box;
+    padding:
+      max(4px, env(safe-area-inset-top, 0px))
+      max(8px, env(safe-area-inset-right, 0px))
+      max(4px, env(safe-area-inset-bottom, 0px))
+      max(8px, env(safe-area-inset-left, 0px));
+  }
+
+  .sp-topbar {
+    justify-content: flex-end;
+    gap: 6px;
+    padding: 0;
+  }
+
+  .sp-brand {
+    display: none;
+  }
+
+  .sp-topbar .ag-button {
+    min-height: 30px;
+    padding: 2px 10px;
+    font-size: 0.75rem;
+  }
+
+  .sp-main {
+    flex: 1 1 auto;
+    min-height: 0;
+    gap: 6px;
+  }
+
+  .sp-hud {
+    padding: 4px 6px;
+  }
+
+  .sp-hud-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 4px;
+  }
+
+  .sp-stat {
+    flex-direction: row;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 2px 8px;
+  }
+
+  .sp-stat-label {
+    font-size: 0.6875rem;
+  }
+
+  .sp-stat strong {
+    font-size: 0.9375rem;
+  }
+
+  .sp-stage-panel {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+    padding: 4px;
+    gap: 0;
+  }
+
+  .stage {
+    flex: 1 1 auto;
+    min-height: 0;
+    height: auto;
+    aspect-ratio: auto;
+  }
+
+  .sp-stagebar {
+    position: absolute;
+    left: 10px;
+    right: 10px;
+    bottom: 8px;
+    z-index: 4;
+    pointer-events: none;
+  }
+
+  .sp-stage-actions {
+    pointer-events: auto;
+  }
+
+  .sp-stagebar .ag-button {
+    min-height: 36px;
+    padding: 4px 10px;
+    font-size: 0.8125rem;
+  }
+
+  .sp-stage-note {
+    display: none;
+  }
+
+  .sp-guide,
+  .sp-footer {
+    display: none;
   }
 }
 

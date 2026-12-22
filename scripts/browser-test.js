@@ -569,6 +569,31 @@ try {
   assert(mobileMetrics.canvas.height >= 320 && mobileMetrics.canvas.height <= 480, `mobile canvas height ${mobileMetrics.canvas.height}`);
   await shot('09-mobile-start.png');
 
+  const iosProbe = await page.evaluate(() => {
+    const canvas = getComputedStyle(document.getElementById('game'));
+    const meta = name => document.querySelector(`meta[name="${name}"]`)?.getAttribute('content') ?? null;
+    return {
+      viewport: meta('viewport') ?? '',
+      capable: meta('apple-mobile-web-app-capable'),
+      statusBar: meta('apple-mobile-web-app-status-bar-style'),
+      touchIcon: document.querySelector('link[rel="apple-touch-icon"]')?.getAttribute('href') ?? null,
+      rotateHint: getComputedStyle(document.querySelector('.sp-rotate-hint')).display !== 'none',
+      touchAction: canvas.touchAction,
+      userSelect: canvas.userSelect,
+      overscroll: getComputedStyle(document.body).overscrollBehavior,
+      tapHighlight: getComputedStyle(document.querySelector('.ag-game')).webkitTapHighlightColor,
+    };
+  });
+  assert(iosProbe.viewport.includes('viewport-fit=cover'), `viewport must cover safe areas, got "${iosProbe.viewport}"`);
+  assert(iosProbe.capable === 'yes', 'apple-mobile-web-app-capable meta missing');
+  assert(iosProbe.statusBar === 'black-translucent', 'iOS status bar meta missing');
+  assert(iosProbe.touchIcon === './apple-touch-icon.png', `apple-touch-icon link missing (${iosProbe.touchIcon})`);
+  assert(iosProbe.rotateHint, 'portrait touch should show the rotate hint');
+  assert(iosProbe.touchAction === 'none', `canvas touch-action should be none, got ${iosProbe.touchAction}`);
+  assert(iosProbe.userSelect === 'none', `canvas user-select should be none, got ${iosProbe.userSelect}`);
+  assert(iosProbe.overscroll === 'none', `body overscroll-behavior should be none, got ${iosProbe.overscroll}`);
+  pass('iOS hardening', `viewport-fit=cover, Apple meta, touch icon, rotate hint, canvas touch-action=none user-select=none, overscroll=none, tap-highlight=${iosProbe.tapHighlight}`);
+
   await page.tap('#btn-start');
   await page.waitForTimeout(250);
   const mobilePlay = await snapshot();
@@ -576,8 +601,6 @@ try {
   const pauseButtonBox = await page.locator('#btn-pause').boundingBox();
   assert(pauseButtonBox && pauseButtonBox.height >= 44, `touch pause button should be at least 44px tall (got ${pauseButtonBox?.height})`);
   await shot('10-mobile-playing.png');
-  assert(mobileErrors.length === 0, `mobile page errors: ${mobileErrors.join(' | ')}`);
-  assert(mobileConsoleErrors.length === 0, `mobile console errors: ${mobileConsoleErrors.join(' | ')}`);
 
   // Touch drag on the canvas: left half moves, right half aims and fires.
   const box = await page.locator('#game').boundingBox();
@@ -611,6 +634,83 @@ try {
   assert(afterTouchAim.shots > afterTouchMove.shots, `right touch drag should aim and fire: shots ${afterTouchMove.shots} → ${afterTouchAim.shots}`);
   await shot('11-mobile-touch.png');
   pass('touch controls (CDP touch events)', `left stick moved +${(afterTouchMove.x - mobilePlay.x).toFixed(0)}px, right stick shots ${afterTouchMove.shots}→${afterTouchAim.shots}`);
+
+  // ---- 13. Landscape phone: battlefield fills the viewport ---------------
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.waitForTimeout(250);
+  const landscape = await page.evaluate(() => {
+    const rect = selector => {
+      const r = document.querySelector(selector).getBoundingClientRect();
+      return { top: Math.round(r.top), bottom: Math.round(r.bottom), width: Math.round(r.width), height: Math.round(r.height) };
+    };
+    const columns = selector => getComputedStyle(document.querySelector(selector)).gridTemplateColumns.split(' ').filter(Boolean).length;
+    const visible = selector => {
+      const node = document.querySelector(selector);
+      return node ? getComputedStyle(node).display !== 'none' && node.getBoundingClientRect().height > 0 : false;
+    };
+    return {
+      viewport: { width: window.innerWidth, height: window.innerHeight },
+      hudColumns: columns('.sp-hud-grid'),
+      hudRows: [...new Set([...document.querySelectorAll('.sp-hud-grid > .sp-stat')].map(node => Math.round(node.getBoundingClientRect().top)))].length,
+      guide: visible('.sp-guide'),
+      footer: visible('.sp-footer'),
+      rotateHint: visible('.sp-rotate-hint'),
+      stage: rect('.stage'),
+      canvas: rect('#game'),
+      pauseButton: rect('#btn-pause'),
+      docWidth: document.documentElement.scrollWidth,
+      clientWidth: document.documentElement.clientWidth,
+      scrollHeight: document.documentElement.scrollHeight,
+      innerHeight: window.innerHeight,
+    };
+  });
+  assert(landscape.hudColumns === 6 && landscape.hudRows === 1, `landscape HUD should be 6 columns on 1 row, got ${landscape.hudColumns} col / ${landscape.hudRows} rows`);
+  assert(!landscape.guide && !landscape.footer, 'landscape phone hides the guide and the footer');
+  assert(!landscape.rotateHint, 'landscape hides the rotate hint');
+  assert(landscape.stage.height >= 220, `landscape stage should be at least 220px tall, got ${landscape.stage.height}`);
+  assert(landscape.canvas.bottom <= landscape.innerHeight + 1, `landscape canvas must fit without scrolling (${landscape.canvas.bottom} > ${landscape.innerHeight})`);
+  assert(landscape.scrollHeight <= landscape.innerHeight + 1, `landscape must not scroll (${landscape.scrollHeight} > ${landscape.innerHeight})`);
+  assert(landscape.docWidth <= landscape.clientWidth + 1, 'landscape must not overflow horizontally');
+  assert(landscape.pauseButton.height >= 36, `landscape pause button should stay tappable (${landscape.pauseButton.height}px)`);
+  await shot('13-landscape.png');
+  pass('landscape phone layout', `844×390 → HUD ${landscape.hudColumns}×${landscape.hudRows}, stage ${landscape.stage.width}×${landscape.stage.height}, canvas bottom ${landscape.canvas.bottom}/${landscape.innerHeight}, no scroll`);
+
+  // ---- 14. Fullscreen fallback (iPhone has no Fullscreen API) ------------
+  await page.evaluate(() => {
+    Element.prototype.requestFullscreen = () => Promise.reject(new Error('Fullscreen API unavailable (iOS simulation)'));
+  });
+  await page.click('[data-kit-fullscreen]');
+  await page.waitForFunction(() => document.body.classList.contains('fullscreen-mode'), undefined, { timeout: 3000 });
+  await page.waitForTimeout(200);
+  const fallback = await page.evaluate(() => {
+    const visible = selector => {
+      const node = document.querySelector(selector);
+      return node ? getComputedStyle(node).display !== 'none' && node.getBoundingClientRect().height > 0 : false;
+    };
+    return {
+      nativeElement: document.fullscreenElement,
+      bodyClass: document.body.classList.contains('fullscreen-mode'),
+      appClass: document.getElementById('app').classList.contains('ag-fullscreen'),
+      guide: visible('.sp-guide'),
+      brand: visible('.sp-brand'),
+      hud: visible('.sp-hud'),
+      controls: visible('#kit-controls [data-kit-fullscreen]'),
+      scrollHeight: document.documentElement.scrollHeight,
+      innerHeight: window.innerHeight,
+    };
+  });
+  assert(fallback.bodyClass && fallback.appClass && fallback.nativeElement === null, 'fallback fullscreen should be CSS-driven without a native fullscreen element');
+  assert(!fallback.guide && !fallback.brand, 'fallback fullscreen hides the guide and the brand');
+  assert(fallback.hud && fallback.controls, 'fallback fullscreen keeps the HUD and the exit controls');
+  assert(fallback.scrollHeight <= fallback.innerHeight + 1, 'fallback fullscreen must not scroll');
+  await shot('14-fullscreen-fallback.png');
+  pass('fullscreen fallback (iOS simulation)', 'requestFullscreen rejected → ag-fullscreen class, guide hidden, HUD + exit controls visible, no scroll');
+  await page.click('[data-kit-fullscreen]');
+  await page.waitForFunction(() => !document.body.classList.contains('fullscreen-mode'), undefined, { timeout: 3000 });
+  pass('fullscreen fallback exit', 'body class removed, chrome restored');
+
+  assert(mobileErrors.length === 0, `mobile page errors: ${mobileErrors.join(' | ')}`);
+  assert(mobileConsoleErrors.length === 0, `mobile console errors: ${mobileConsoleErrors.join(' | ')}`);
 
   await context.close();
   context = undefined;
