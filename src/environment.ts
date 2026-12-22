@@ -75,3 +75,34 @@ export function hash2(x: number, y: number, seed = 0): number {
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
+
+/** Tileable value noise: repeats every `period` units on both axes. */
+export function valueNoise(seed: number, x: number, y: number, period: number): number {
+  const xi = Math.floor(x);
+  const yi = Math.floor(y);
+  const xf = x - xi;
+  const yf = y - yi;
+  const u = xf * xf * (3 - 2 * xf);
+  const v = yf * yf * (3 - 2 * yf);
+  const wrap = (n: number): number => ((n % period) + period) % period;
+  const a = hash2(wrap(xi), wrap(yi), seed);
+  const b = hash2(wrap(xi + 1), wrap(yi), seed);
+  const c = hash2(wrap(xi), wrap(yi + 1), seed);
+  const d = hash2(wrap(xi + 1), wrap(yi + 1), seed);
+  return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
+}
+
+/** Fractal Brownian motion built from tileable value noise, normalised to [0, 1]. */
+export function fbm(seed: number, x: number, y: number, basePeriod = 6, octaves = 4): number {
+  let value = 0;
+  let total = 0;
+  let amplitude = 0.55;
+  let frequency = 1;
+  for (let octave = 0; octave < octaves; octave += 1) {
+    value += valueNoise(seed + octave, x * frequency, y * frequency, basePeriod * frequency) * amplitude;
+    total += amplitude;
+    amplitude *= 0.5;
+    frequency *= 2;
+  }
+  return value / total;
+}

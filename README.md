@@ -44,7 +44,7 @@ npm run check:types  # solo tsc --noEmit
 npm run sync:kit     # ri-vendorizza il kit da ../videogames-kit (solo se il kit cambia)
 ```
 
-`npm run build` fallisce se il budget statico di `dist/` supera 600.000 byte o se `index.html` carica script/fogli di stile esterni. Il build attuale pesa circa 310 KB su 33 file.
+`npm run build` fallisce se il budget statico di `dist/` supera 600.000 byte o se `index.html` carica script/fogli di stile esterni. Il build attuale pesa circa 313 KB su 33 file.
 
 ## Mobile e iOS
 

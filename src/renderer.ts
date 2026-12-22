@@ -20,6 +20,7 @@ import {
   ENVIRONMENTS,
   environmentForWave,
   environmentSurface,
+  fbm,
   hash2,
   type Environment,
   type EnvironmentSurface,
@@ -48,7 +49,6 @@ export interface Palette {
 }
 
 const TILE_SIZE = 512;
-const CHECKER = 128;
 
 const FALLBACK: Palette = {
   ground: '#e8dcc3',
@@ -452,7 +452,7 @@ export class Renderer {
     const { palette, surface, environment } = this;
     this.drawGroundBase(ctx, environment, surface);
     this.drawAmbientMotion(ctx, environment, surface);
-    ctx.strokeStyle = withAlpha(surface.grid, 0.55);
+    ctx.strokeStyle = withAlpha(surface.grid, 0.35);
     ctx.lineWidth = 1;
     ctx.beginPath();
     for (let x = 0; x <= WORLD_W; x += 80) {
@@ -556,13 +556,7 @@ export class Renderer {
     const started = performance.now();
     tctx.fillStyle = surface.ground;
     tctx.fillRect(0, 0, TILE_SIZE, TILE_SIZE);
-    // Checker aligned to the tile (4×4 cells) so repetitions stay seamless.
-    tctx.fillStyle = surface.groundAlt;
-    for (let cx = 0; cx < TILE_SIZE; cx += CHECKER) {
-      for (let cy = 0; cy < TILE_SIZE; cy += CHECKER) {
-        if (((cx / CHECKER) + (cy / CHECKER)) % 2 === 0) tctx.fillRect(cx, cy, CHECKER, CHECKER);
-      }
-    }
+    this.paintNoiseField(tctx, surface);
     // Soft tone patches.
     for (let gx = 0; gx < TILE_SIZE; gx += 210) {
       for (let gy = 0; gy < TILE_SIZE; gy += 210) {
@@ -582,12 +576,12 @@ export class Renderer {
       }
     }
     // Environment-specific detail marks.
-    for (let gx = 0; gx <= TILE_SIZE; gx += 58) {
-      for (let gy = 0; gy <= TILE_SIZE; gy += 58) {
+    for (let gx = 0; gx <= TILE_SIZE; gx += 64) {
+      for (let gy = 0; gy <= TILE_SIZE; gy += 64) {
         const h = hash2(gx, gy, 1);
         const k = hash2(gx, gy, 2);
-        const x = gx + h * 58;
-        const y = gy + k * 58;
+        const x = gx + h * 64;
+        const y = gy + k * 64;
         switch (environment.id) {
           case 'deserto': {
             if (h > 0.25) {
@@ -738,6 +732,39 @@ export class Renderer {
     return tile;
   }
 
+  /** Organic multi-octave noise field: the base of every arena texture. */
+  private paintNoiseField(target: CanvasRenderingContext2D, surface: EnvironmentSurface): void {
+    const field = 160;
+    const document = this.canvas.ownerDocument;
+    const layer = document.createElement('canvas');
+    layer.width = field;
+    layer.height = field;
+    const lctx = layer.getContext('2d');
+    if (!lctx) throw new Error('Canvas 2D non disponibile per il rumore del terreno');
+    const image = lctx.createImageData(field, field);
+    const base = parseColor(surface.ground) ?? [0, 0, 0];
+    const alt = parseColor(surface.groundAlt) ?? [255, 255, 255];
+    const deep = parseColor(surface.wall) ?? [128, 128, 128];
+    for (let py = 0; py < field; py += 1) {
+      for (let px = 0; px < field; px += 1) {
+        const n = fbm(13, (px / field) * 6, (py / field) * 6);
+        const t = Math.min(1, Math.max(0, (n - 0.38) * 1.9));
+        const d = Math.min(1, Math.max(0, (n - 0.66) * 1.6)) * 0.35;
+        const index = (py * field + px) * 4;
+        for (let channel = 0; channel < 3; channel += 1) {
+          const from = base[channel] ?? 0;
+          const to = alt[channel] ?? from;
+          const mixed = from + (to - from) * t;
+          image.data[index + channel] = mixed + ((deep[channel] ?? mixed) - mixed) * d;
+        }
+        image.data[index + 3] = 255;
+      }
+    }
+    lctx.putImageData(image, 0, 0);
+    target.imageSmoothingEnabled = true;
+    target.drawImage(layer, 0, 0, TILE_SIZE, TILE_SIZE);
+  }
+
   /** Animated layer on top of the cached texture: motes drifting per environment. */
   private drawAmbientMotion(ctx: CanvasRenderingContext2D, environment: Environment, surface: EnvironmentSurface): void {
     const halfW = VIEW_W / 2;
@@ -796,7 +823,7 @@ export class Renderer {
   /** Records a pair of tread marks every ~10 px travelled, capped and fading over time. */
   private addTrackStamp(id: string, x: number, y: number, angle: number): void {
     const last = this.trackStamps.get(id);
-    if (last && Math.hypot(x - last.x, y - last.y) < 10) return;
+    if (last && Math.hypot(x - last.x, y - last.y) < 7) return;
     this.trackStamps.set(id, { x, y });
     const color = this.trackColor();
     const gap = 9;
@@ -828,8 +855,8 @@ export class Renderer {
       ctx.strokeStyle = withAlpha(track.color, fade * 0.45);
       ctx.lineWidth = 3.6;
       ctx.beginPath();
-      ctx.moveTo(track.x - Math.cos(track.angle) * 2.5, track.y - Math.sin(track.angle) * 2.5);
-      ctx.lineTo(track.x + Math.cos(track.angle) * 2.5, track.y + Math.sin(track.angle) * 2.5);
+      ctx.moveTo(track.x - Math.cos(track.angle) * 3.4, track.y - Math.sin(track.angle) * 3.4);
+      ctx.lineTo(track.x + Math.cos(track.angle) * 3.4, track.y + Math.sin(track.angle) * 3.4);
       ctx.stroke();
     }
     ctx.lineCap = 'butt';
@@ -863,6 +890,11 @@ export class Renderer {
 
   /** Soft drop shadow shared by every obstacle silhouette. */
   private obstacleShadow(ctx: CanvasRenderingContext2D, { x, y, w, h }: Obstacle, radius: number): void {
+    // Soft contact shadow plus the crisp offset shadow.
+    ctx.fillStyle = withAlpha(this.palette.shadow, 0.22);
+    ctx.beginPath();
+    ctx.ellipse(x + w / 2 + 2, y + h * 0.92, w * 0.62, Math.max(6, h * 0.2), 0, 0, Math.PI * 2);
+    ctx.fill();
     ctx.fillStyle = withAlpha(this.palette.shadow, 0.55);
     ctx.beginPath();
     ctx.roundRect(x + 4, y + 7, w, h, radius);
