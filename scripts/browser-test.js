@@ -569,14 +569,30 @@ try {
   assert(mobileMetrics.canvas.height >= 320 && mobileMetrics.canvas.height <= 480, `mobile canvas height ${mobileMetrics.canvas.height}`);
   await shot('09-mobile-start.png');
 
-  const iosProbe = await page.evaluate(() => {
+  const iosProbe = await page.evaluate(async () => {
     const canvas = getComputedStyle(document.getElementById('game'));
     const meta = name => document.querySelector(`meta[name="${name}"]`)?.getAttribute('content') ?? null;
+    const touchIconHref = document.querySelector('link[rel="apple-touch-icon"]')?.getAttribute('href') ?? null;
+    const manifestHref = document.querySelector('link[rel="manifest"]')?.getAttribute('href') ?? null;
+    let manifest = null;
+    const iconStatuses = [];
+    if (manifestHref) {
+      const response = await fetch(manifestHref);
+      if (response.ok) manifest = await response.json();
+      for (const icon of manifest?.icons ?? []) {
+        iconStatuses.push({ src: icon.src, status: (await fetch(icon.src)).status });
+      }
+    }
+    const touchIconStatus = touchIconHref ? (await fetch(touchIconHref)).status : null;
     return {
       viewport: meta('viewport') ?? '',
       capable: meta('apple-mobile-web-app-capable'),
       statusBar: meta('apple-mobile-web-app-status-bar-style'),
-      touchIcon: document.querySelector('link[rel="apple-touch-icon"]')?.getAttribute('href') ?? null,
+      touchIcon: touchIconHref,
+      touchIconStatus,
+      manifestHref,
+      manifest,
+      iconStatuses,
       rotateHint: getComputedStyle(document.querySelector('.sp-rotate-hint')).display !== 'none',
       touchAction: canvas.touchAction,
       userSelect: canvas.userSelect,
@@ -587,12 +603,16 @@ try {
   assert(iosProbe.viewport.includes('viewport-fit=cover'), `viewport must cover safe areas, got "${iosProbe.viewport}"`);
   assert(iosProbe.capable === 'yes', 'apple-mobile-web-app-capable meta missing');
   assert(iosProbe.statusBar === 'black-translucent', 'iOS status bar meta missing');
-  assert(iosProbe.touchIcon === './apple-touch-icon.png', `apple-touch-icon link missing (${iosProbe.touchIcon})`);
+  assert(iosProbe.touchIcon === './apple-touch-icon.png' && iosProbe.touchIconStatus === 200, `apple-touch-icon missing or not served (${iosProbe.touchIcon} → ${iosProbe.touchIconStatus})`);
+  assert(iosProbe.manifestHref === './manifest.webmanifest', `manifest link missing (${iosProbe.manifestHref})`);
+  assert(iosProbe.manifest?.display === 'standalone', `manifest display should be standalone, got ${iosProbe.manifest?.display}`);
+  assert(iosProbe.manifest?.orientation === 'landscape', `manifest orientation should be landscape, got ${iosProbe.manifest?.orientation}`);
+  assert((iosProbe.manifest?.icons?.length ?? 0) >= 2 && iosProbe.iconStatuses.every(icon => icon.status === 200), `manifest icons must be served: ${JSON.stringify(iosProbe.iconStatuses)}`);
   assert(iosProbe.rotateHint, 'portrait touch should show the rotate hint');
   assert(iosProbe.touchAction === 'none', `canvas touch-action should be none, got ${iosProbe.touchAction}`);
   assert(iosProbe.userSelect === 'none', `canvas user-select should be none, got ${iosProbe.userSelect}`);
   assert(iosProbe.overscroll === 'none', `body overscroll-behavior should be none, got ${iosProbe.overscroll}`);
-  pass('iOS hardening', `viewport-fit=cover, Apple meta, touch icon, rotate hint, canvas touch-action=none user-select=none, overscroll=none, tap-highlight=${iosProbe.tapHighlight}`);
+  pass('iOS hardening', `viewport-fit=cover, Apple meta, touch icon 200, PWA manifest standalone/landscape (${iosProbe.iconStatuses.length} icone 200), rotate hint, canvas touch-action=none user-select=none, overscroll=none, tap-highlight=${iosProbe.tapHighlight}`);
 
   await page.tap('#btn-start');
   await page.waitForTimeout(250);

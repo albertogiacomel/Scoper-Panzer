@@ -8,13 +8,13 @@ Comando: `npm run build` (equivale a `node scripts/build.js`).
 
 ```
 PASS videogames-kit 0.3.0: 17 files verified (66682 bytes), source 5b7b3285fe33
-Build verified: 29 static files, 203606 bytes (11 app files), budget 600000 bytes
-  dist entrypoint: dist/index.html · sha256 587c3420ad6d65c9
+Build verified: 32 static files, 227156 bytes (11 app files), budget 600000 bytes
+  dist entrypoint: dist/index.html · sha256 e5339667b3ee91ff
 ```
 
 - Il manifest vendorizzato (`vendor/videogames-kit/manifest.json`) corrisponde al commit `5b7b3285fe33108cfac38b8229b72ac12cba9f21` con `dirty: false`; ogni build esegue `node scripts/vendor-kit.js --check` e fallisce su hash, versione o file non gestiti.
 - `tsc -p tsconfig.json` in modalità strict con `noUncheckedIndexedAccess`, `NodeNext`, output `dist/js/`; ogni file `.js` di `dist/` passa `node --check`.
-- Budget statico: 203.606 byte su 600.000 (33,9%). `index.html` non carica risorse http(s) esterne; il controllo fallisce in caso contrario.
+- Budget statico: 227.156 byte su 600.000 (37,9%). `index.html` non carica risorse http(s) esterne; il controllo fallisce in caso contrario.
 - Ottimizzazione: `build.js` legge i file e verifica `node --check` in parallelo (pool limitato a 8 worker) invece che in sequenza; l'output è identico (stesso conteggio byte e sha256).
 - Nessun file del kit è stato modificato: il limite `colorblind` dello `SettingsStore` del kit è risolto lato consumer in `src/settings.ts` (vedi punto 4).
 
@@ -65,7 +65,7 @@ Controlli superati:
 27. Uscita dal fullscreen: classe rimossa, header e guida di nuovo visibili.
 28. Nessun errore di pagina, nessun errore di console, nessuna risposta HTTP = 400, nessuna richiesta esterna (solo `http://127.0.0.1:<porta>`).
 29. Contesto mobile 390×844 touch, tema di sistema scuro: layout HUD 2 colonne/guida 1 colonna, canvas 330×437, nessun overflow; screenshot `09-mobile-start.png`.
-30. Hardening iOS: viewport `viewport-fit=cover`, meta `apple-mobile-web-app-*`, link `apple-touch-icon.png`, hint di rotazione visibile in portrait touch, canvas `touch-action: none` + `user-select: none`, `overscroll-behavior: none` su body, tap-highlight trasparente.
+30. Hardening iOS: viewport `viewport-fit=cover`, meta `apple-mobile-web-app-*`, link `apple-touch-icon.png` servito (200), manifest PWA `standalone`/`landscape` con 2 icone servite (200), hint di rotazione visibile in portrait touch, canvas `touch-action: none` + `user-select: none`, `overscroll-behavior: none` su body, tap-highlight trasparente.
 31. Tocchi reali sintetizzati via CDP: tap su "Inizia la missione" avvia la partita (screenshot `10-mobile-playing.png`); trascinamento con stick sinistro → panzer spostato a destra di ~115 px; trascinamento con stick destro → 2 colpi sparati (screenshot `11-mobile-touch.png`). Pulsante Pausa alto = 44 px.
 32. Landscape 844×390 touch: HUD 6 colonne × 1 riga, guida e footer nascosti, hint nascosto, stage 818×295, canvas interamente nel viewport (bottom 380/390), nessuno scroll di pagina né overflow orizzontale, pulsante Pausa ≥36 px; screenshot `13-landscape.png`.
 33. Fullscreen fallback (simulazione iPhone senza Fullscreen API: `requestFullscreen` rifiutato): classe `ag-fullscreen` + `body.fullscreen-mode` senza elemento nativo, guida e brand nascosti, HUD e controlli di uscita visibili, nessuno scroll; screenshot `14-fullscreen-fallback.png`.
@@ -103,7 +103,8 @@ Data: 2026-12-22 (UTC).
 ### Cloudflare Pages
 
 - Progetto Pages: `scoper-panzer` (account Cloudflare `291702df...`, produzione `main`), sottodominio `scoper-panzer.pages.dev`.
-- Deploy: `wrangler@4.151.3 pages deploy dist --project-name=scoper-panzer --branch=main --commit-dirty=true` → ultimo deployment `https://51a026ce.scoper-panzer.pages.dev` (29 file totali, 4 caricati), stage `deploy` `success`.
+- Deploy: `wrangler@4.151.3 pages deploy dist --project-name=scoper-panzer --branch=main --commit-dirty=true` → ultimo deployment `https://07d88c51.scoper-panzer.pages.dev` (32 file totali, 4 caricati), stage `deploy` `success`.
+- Verifica aggiuntiva sul dominio: `manifest.webmanifest` 200 `application/manifest+json`, `icon-192.png` e `icon-512.png` 200 `image/png`.
 - Dominio: `panzer.giacomel.info` collegato al progetto Pages (`status=active`, verifica `active`, validazione `active`); record DNS `CNAME panzer.giacomel.info → scoper-panzer.pages.dev`, `proxied=true`.
 - Regola firewall di zona `http_request_firewall_custom` "Block unconfigured wildcard hostnames": aggiunto `panzer.giacomel.info` all'allowlist degli host configurati (senza questa modifica il traffico su `panzer.giacomel.info` veniva bloccato con HTTP 403 "Sorry, you have been blocked").
 - Credenziali Cloudflare lette dall'env gestito (`qwenpaw env list --raw`) dentro gli script, mai stampate; header Global API Key usati solo lato API e variabili passate a Wrangler.

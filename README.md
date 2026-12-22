@@ -41,7 +41,7 @@ npm run check:types  # solo tsc --noEmit
 npm run sync:kit     # ri-vendorizza il kit da ../videogames-kit (solo se il kit cambia)
 ```
 
-`npm run build` fallisce se il budget statico di `dist/` supera 600.000 byte o se `index.html` carica script/fogli di stile esterni. Il build attuale pesa circa 204 KB su 29 file.
+`npm run build` fallisce se il budget statico di `dist/` supera 600.000 byte o se `index.html` carica script/fogli di stile esterni. Il build attuale pesa circa 227 KB su 32 file.
 
 ## Mobile e iOS
 
@@ -49,6 +49,7 @@ npm run sync:kit     # ri-vendorizza il kit da ../videogames-kit (solo se il kit
 - Su iOS (Edge usa WebKit) il fullscreen nativo non esiste su iPhone: il controller del kit passa al fallback CSS (`ag-fullscreen` + `fullscreen-mode`), che nasconde header e guida lasciando i controlli per uscire.
 - Rispetto delle safe-area (notch, home indicator), niente callout/selezione/evidenziazione al tocco sul canvas, niente rimbalzo di pagina (`overscroll-behavior: none`) e fallback `vh` per i browser senza `dvh/svh`.
 - Aggiunta alla schermata Home supportata: `apple-touch-icon.png` (180×180) e metadati `apple-mobile-web-app-*`.
+- **Web app installabile (PWA)**: `manifest.webmanifest` con `display: standalone` e `orientation: landscape`, icone 192/512. Su iPhone "Aggiungi alla schermata Home" avvia il gioco a tutto schermo (senza barra indirizzi), la via più vicina a un'app mobile senza un Mac/Xcode per una app nativa.
 
 ## Architettura
 
