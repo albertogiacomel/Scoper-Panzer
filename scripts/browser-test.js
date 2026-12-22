@@ -278,6 +278,12 @@ try {
   assert(afterMoveA.x < afterMoveD.x - 40, `moving left with A: ${afterMoveD.x} → ${afterMoveA.x}`);
   pass('keyboard movement', `D +${(afterMoveD.x - beforeMove.x).toFixed(1)}px, A ${(afterMoveA.x - afterMoveD.x).toFixed(1)}px`);
 
+  const trackState = await snapshot();
+  assert(trackState.tracks > 0, `tank tracks should be recorded while moving, got ${trackState.tracks}`);
+  const perf = await page.evaluate(() => window.__scoperDebug.bench(120));
+  assert(perf.avgMs < 16, `render should stay within the 60 fps budget, got ${perf.avgMs} ms/frame`);
+  pass('tracks + render benchmark', `tracks=${trackState.tracks}, render avg ${perf.avgMs} ms/frame su ${perf.frames} frame, texture una tantum ${perf.textureMs} ms`);
+
   const canvasBox = await page.locator('#game').boundingBox();
   assert(canvasBox && canvasBox.width > 600, 'canvas should be visible at desktop size');
   await page.mouse.move(canvasBox.x + canvasBox.width * 0.62, canvasBox.y + canvasBox.height * 0.5);
@@ -586,7 +592,7 @@ try {
   assert(fullscreen.scrollHeight <= fullscreen.innerHeight + 1, `no page scroll in fullscreen (${fullscreen.scrollHeight} > ${fullscreen.innerHeight})`);
   assert(fullscreen.docWidth <= fullscreen.clientWidth + 1, 'no horizontal overflow in fullscreen');
   await shot('12-fullscreen.png');
-  pass('fullscreen layout', `native=${fullscreen.native}, stage ${fullscreen.stage.width}×${fullscreen.stage.height}, canvas ${fullscreen.canvas.width}×${fullscreen.canvas.height}, guide hidden, controls reachable`);
+  pass('fullscreen layout', `native=${fullscreen.native}, stage ${fullscreen.stage.width}×${fullscreen.stage.height}, canvas ${fullscreen.canvas.width}×${fullscreen.canvas.height}, brand hidden, controls reachable`);
 
   await page.click('[data-kit-fullscreen]');
   await page.waitForFunction(() => !document.body.classList.contains('fullscreen-mode'), undefined, { timeout: 3000 });

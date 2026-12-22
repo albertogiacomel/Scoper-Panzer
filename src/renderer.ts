@@ -47,6 +47,9 @@ export interface Palette {
   ebullet: string;
 }
 
+const TILE_SIZE = 512;
+const CHECKER = 128;
+
 const FALLBACK: Palette = {
   ground: '#e8dcc3',
   groundAlt: '#efe6d2',
@@ -113,6 +116,15 @@ interface Ring {
   width: number;
 }
 
+interface TrackPoint {
+  x: number;
+  y: number;
+  angle: number;
+  age: number;
+  maxAge: number;
+  color: string;
+}
+
 export interface StickOverlay {
   x: number;
   y: number;
@@ -171,6 +183,12 @@ export class Renderer {
   private touch: TouchOverlay = { left: null, right: null };
   private environment: Environment = ENVIRONMENTS[0]!;
   private surface: EnvironmentSurface = ENVIRONMENTS[0]!.light;
+  private textureCache = new Map<string, HTMLCanvasElement>();
+  private tileDark = false;
+  /** One-time cost of the last generated ground tile (ms), exposed for diagnostics. */
+  textureMs = 0;
+  private tracks: TrackPoint[] = [];
+  private trackStamps = new Map<string, { x: number; y: number }>();
   private lastWidth = 0;
   private lastHeight = 0;
   /** Letterbox layout in backing pixels: uniform scale and offsets of the 960×600 logical view. */
@@ -252,9 +270,16 @@ export class Renderer {
     return { x: viewX - VIEW_W / 2 + this.camX, y: viewY - VIEW_H / 2 + this.camY };
   }
 
+  /** Number of live track marks (diagnostics). */
+  get trackCount(): number {
+    return this.tracks.length;
+  }
+
   resetEffects(): void {
     this.particles = [];
     this.rings = [];
+    this.tracks = [];
+    this.trackStamps.clear();
     this.shake = 0;
     this.damageFlash = 0;
     this.lightFlash = 0;
@@ -282,6 +307,8 @@ export class Renderer {
       ring.life -= dt;
     }
     this.rings = this.rings.filter(ring => ring.life > 0);
+    for (const track of this.tracks) track.age += dt;
+    this.tracks = this.tracks.filter(track => track.age < track.maxAge);
     this.shake = Math.max(0, this.shake - dt * 26);
     this.damageFlash = Math.max(0, this.damageFlash - dt * 2.4);
     this.lightFlash = Math.max(0, this.lightFlash - dt * 2.2);
@@ -404,6 +431,8 @@ export class Renderer {
     ctx.save();
     ctx.translate(offsetX, offsetY);
     this.drawGround(ctx, state);
+    this.sampleTracks(state);
+    this.drawTracks(ctx);
     this.drawObstacles(ctx, state.obstacles);
     this.drawPickups(ctx, state);
     this.drawSpotlight(ctx, state);
@@ -421,14 +450,8 @@ export class Renderer {
 
   private drawGround(ctx: CanvasRenderingContext2D, state: GameState): void {
     const { palette, surface, environment } = this;
-    ctx.fillStyle = surface.groundAlt;
-    const cell = 200;
-    for (let gx = 0; gx < WORLD_W; gx += cell) {
-      for (let gy = 0; gy < WORLD_H; gy += cell) {
-        if (((gx / cell) + (gy / cell)) % 2 === 0) ctx.fillRect(gx, gy, cell, cell);
-      }
-    }
-    this.drawGroundTexture(ctx, environment, surface);
+    this.drawGroundBase(ctx, environment, surface);
+    this.drawAmbientMotion(ctx, environment, surface);
     ctx.strokeStyle = withAlpha(surface.grid, 0.55);
     ctx.lineWidth = 1;
     ctx.beginPath();
@@ -496,182 +519,320 @@ export class Renderer {
   }
 
   /** Deterministic per-environment ground decorations, culled to the visible world rect. */
-  /** Deterministic per-environment ground texture: broad tone patches plus dense details. */
-  private drawGroundTexture(ctx: CanvasRenderingContext2D, environment: Environment, surface: EnvironmentSurface): void {
-    // Pass 1: soft tone patches break the flat background.
-    this.forEachVisibleCell(210, 21, (x, y, h, k) => {
-      if (h < 0.45) return;
-      const radius = 34 + k * 74;
-      const patch = ctx.createRadialGradient(x, y, 0, x, y, radius);
-      patch.addColorStop(0, withAlpha(surface.wall, 0.05 + h * 0.06));
-      patch.addColorStop(1, withAlpha(surface.wall, 0));
-      ctx.fillStyle = patch;
-      ctx.beginPath();
-      ctx.arc(x, y, radius, 0, Math.PI * 2);
-      ctx.fill();
-    });
-
-    // Pass 2: environment-specific detail marks.
-    this.forEachVisibleCell(58, 1, (x, y, h, k) => {
-      switch (environment.id) {
-        case 'deserto': {
-          if (h > 0.25) {
-            ctx.fillStyle = withAlpha(surface.wallEdge, 0.16 + k * 0.1);
-            ctx.beginPath();
-            ctx.arc(x, y, 0.8 + h * 1.9, 0, Math.PI * 2);
-            ctx.fill();
-          }
-          if (h > 0.68) {
-            ctx.strokeStyle = withAlpha(surface.grid, 0.55);
-            ctx.lineWidth = 1.5;
-            ctx.beginPath();
-            ctx.arc(x + 8, y + 4, 10 + k * 14, Math.PI * 1.08, Math.PI * 1.72);
-            ctx.stroke();
-          }
-          if (k > 0.9) {
-            ctx.strokeStyle = withAlpha(surface.wallEdge, 0.25);
-            ctx.lineWidth = 1;
-            ctx.beginPath();
-            ctx.moveTo(x - 5, y);
-            ctx.lineTo(x - 1, y + 4);
-            ctx.lineTo(x + 3, y + 2);
-            ctx.stroke();
-          }
-          break;
-        }
-        case 'montagna': {
-          ctx.strokeStyle = withAlpha(surface.wallEdge, 0.22 + h * 0.12);
-          ctx.lineWidth = 1.2;
-          ctx.beginPath();
-          ctx.moveTo(x, y);
-          ctx.lineTo(x + 5 + k * 9, y + 3);
-          ctx.lineTo(x + 9 + h * 7, y + 8);
-          ctx.stroke();
-          if (k > 0.72) {
-            ctx.fillStyle = withAlpha('#ffffff', 0.3);
-            ctx.beginPath();
-            ctx.arc(x + 7, y + 11, 1.6 + h * 2.4, 0, Math.PI * 2);
-            ctx.fill();
-          }
-          if (h > 0.86) {
-            ctx.fillStyle = withAlpha(surface.wallEdge, 0.3);
-            ctx.beginPath();
-            ctx.ellipse(x + 12, y + 14, 3.2, 2.2, k * Math.PI, 0, Math.PI * 2);
-            ctx.fill();
-          }
-          break;
-        }
-        case 'mare': {
-          ctx.strokeStyle = withAlpha(surface.grid, 0.45 + h * 0.25);
-          ctx.lineWidth = 1.4;
-          ctx.beginPath();
-          ctx.moveTo(x - 9, y);
-          ctx.quadraticCurveTo(x - 4.5, y - 3.5, x, y);
-          ctx.quadraticCurveTo(x + 4.5, y + 3.5, x + 9, y);
-          ctx.stroke();
-          if (h > 0.62) {
-            ctx.beginPath();
-            ctx.moveTo(x - 5, y + 9);
-            ctx.quadraticCurveTo(x, y + 6.5, x + 5, y + 9);
-            ctx.stroke();
-          }
-          if (k > 0.85) {
-            ctx.fillStyle = withAlpha(surface.wallEdge, 0.3);
-            ctx.beginPath();
-            ctx.arc(x + 3, y - 7, 1.5, 0, Math.PI * 2);
-            ctx.fill();
-          }
-          break;
-        }
-        case 'bosco': {
-          ctx.strokeStyle = withAlpha(surface.wallEdge, 0.3 + h * 0.15);
-          ctx.lineWidth = 1.2;
-          ctx.beginPath();
-          ctx.moveTo(x, y + 5);
-          ctx.lineTo(x - 2, y - 3);
-          ctx.moveTo(x, y + 5);
-          ctx.lineTo(x + 1, y - 4);
-          ctx.moveTo(x, y + 5);
-          ctx.lineTo(x + 3, y - 2);
-          ctx.stroke();
-          if (k > 0.62) {
-            ctx.fillStyle = withAlpha(surface.wall, 0.3 + h * 0.15);
-            ctx.beginPath();
-            ctx.arc(x + 12, y + 7, 3 + h * 6, 0, Math.PI * 2);
-            ctx.fill();
-          }
-          if (h > 0.9) {
-            ctx.fillStyle = withAlpha(surface.accent, 0.55);
-            ctx.beginPath();
-            ctx.arc(x - 4, y + 2, 1.3, 0, Math.PI * 2);
-            ctx.fill();
-          }
-          break;
-        }
-        case 'citta': {
-          ctx.strokeStyle = withAlpha(surface.grid, 0.4);
-          ctx.lineWidth = 1;
-          ctx.strokeRect(x, y, 12 + h * 8, 9 + k * 7);
-          if (h > 0.72) {
-            ctx.fillStyle = withAlpha(surface.wallEdge, 0.22);
-            ctx.beginPath();
-            ctx.arc(x + 18, y + 15, 2.4, 0, Math.PI * 2);
-            ctx.fill();
-          }
-          if (k > 0.88) {
-            ctx.strokeStyle = withAlpha(surface.wallEdge, 0.3);
-            ctx.setLineDash([4, 4]);
-            ctx.beginPath();
-            ctx.moveTo(x - 10, y + 12);
-            ctx.lineTo(x + 14, y + 12);
-            ctx.stroke();
-            ctx.setLineDash([]);
-          }
-          break;
-        }
-        case 'sci-fi': {
-          const len = 8 + h * 18;
-          const bendY = y + (k > 0.5 ? 8 : -8);
-          ctx.strokeStyle = withAlpha(surface.accent, 0.2 + k * 0.15);
-          ctx.lineWidth = 1.2;
-          ctx.beginPath();
-          ctx.moveTo(x, y);
-          ctx.lineTo(x + len, y);
-          ctx.lineTo(x + len, bendY);
-          ctx.stroke();
-          if (k > 0.55) {
-            ctx.fillStyle = withAlpha(surface.accent, 0.4 + h * 0.3);
-            ctx.beginPath();
-            ctx.arc(x + len, bendY, 1.5, 0, Math.PI * 2);
-            ctx.fill();
-          }
-          if (h > 0.92) {
-            ctx.strokeStyle = withAlpha(surface.accent, 0.18);
-            ctx.beginPath();
-            ctx.arc(x + 6, y + 6, 5, 0, Math.PI * 2);
-            ctx.stroke();
-          }
-          break;
-        }
-        default:
-          break;
-      }
-    });
-  }
-
-  /** Iterates deterministic cells over the visible world rect. */
-  private forEachVisibleCell(step: number, seed: number, callback: (x: number, y: number, h: number, k: number) => void): void {
+  /** Tiles the cached procedural ground texture over the visible world. */
+  private drawGroundBase(ctx: CanvasRenderingContext2D, environment: Environment, surface: EnvironmentSurface): void {
+    const tile = this.groundTile(environment, surface);
     const halfW = VIEW_W / 2;
     const halfH = VIEW_H / 2;
-    const left = Math.max(0, this.camX - halfW - 60);
-    const right = Math.min(WORLD_W, this.camX + halfW + 60);
-    const top = Math.max(0, this.camY - halfH - 60);
-    const bottom = Math.min(WORLD_H, this.camY + halfH + 60);
-    for (let gx = Math.floor(left / step) * step; gx <= right; gx += step) {
-      for (let gy = Math.floor(top / step) * step; gy <= bottom; gy += step) {
-        callback(gx, gy, hash2(gx, gy, seed), hash2(gx, gy, seed + 1));
+    const left = Math.max(0, this.camX - halfW - TILE_SIZE);
+    const right = Math.min(WORLD_W, this.camX + halfW + TILE_SIZE);
+    const top = Math.max(0, this.camY - halfH - TILE_SIZE);
+    const bottom = Math.min(WORLD_H, this.camY + halfH + TILE_SIZE);
+    for (let tx = Math.floor(left / TILE_SIZE) * TILE_SIZE; tx < right; tx += TILE_SIZE) {
+      for (let ty = Math.floor(top / TILE_SIZE) * TILE_SIZE; ty < bottom; ty += TILE_SIZE) {
+        ctx.drawImage(tile, tx, ty);
       }
     }
+  }
+
+  /**
+   * Procedural ground texture generated at runtime on first use and cached per
+   * environment (cleared when the theme flips). Real-time generation, one-time cost.
+   */
+  private groundTile(environment: Environment, surface: EnvironmentSurface): HTMLCanvasElement {
+    const dark = this.canvas.ownerDocument.documentElement.classList.contains('dark');
+    if (dark !== this.tileDark) {
+      this.tileDark = dark;
+      this.textureCache.clear();
+    }
+    const cached = this.textureCache.get(environment.id);
+    if (cached) return cached;
+    const document = this.canvas.ownerDocument;
+    const tile = document.createElement('canvas');
+    tile.width = TILE_SIZE;
+    tile.height = TILE_SIZE;
+    const tctx = tile.getContext('2d');
+    if (!tctx) throw new Error('Canvas 2D non disponibile per la texture del terreno');
+    const started = performance.now();
+    tctx.fillStyle = surface.ground;
+    tctx.fillRect(0, 0, TILE_SIZE, TILE_SIZE);
+    // Checker aligned to the tile (4×4 cells) so repetitions stay seamless.
+    tctx.fillStyle = surface.groundAlt;
+    for (let cx = 0; cx < TILE_SIZE; cx += CHECKER) {
+      for (let cy = 0; cy < TILE_SIZE; cy += CHECKER) {
+        if (((cx / CHECKER) + (cy / CHECKER)) % 2 === 0) tctx.fillRect(cx, cy, CHECKER, CHECKER);
+      }
+    }
+    // Soft tone patches.
+    for (let gx = 0; gx < TILE_SIZE; gx += 210) {
+      for (let gy = 0; gy < TILE_SIZE; gy += 210) {
+        const h = hash2(gx, gy, 21);
+        const k = hash2(gx, gy, 22);
+        if (h < 0.45) continue;
+        const x = gx + k * 120;
+        const y = gy + h * 120;
+        const radius = 34 + k * 74;
+        const patch = tctx.createRadialGradient(x, y, 0, x, y, radius);
+        patch.addColorStop(0, withAlpha(surface.wall, 0.05 + h * 0.06));
+        patch.addColorStop(1, withAlpha(surface.wall, 0));
+        tctx.fillStyle = patch;
+        tctx.beginPath();
+        tctx.arc(x, y, radius, 0, Math.PI * 2);
+        tctx.fill();
+      }
+    }
+    // Environment-specific detail marks.
+    for (let gx = 0; gx <= TILE_SIZE; gx += 58) {
+      for (let gy = 0; gy <= TILE_SIZE; gy += 58) {
+        const h = hash2(gx, gy, 1);
+        const k = hash2(gx, gy, 2);
+        const x = gx + h * 58;
+        const y = gy + k * 58;
+        switch (environment.id) {
+          case 'deserto': {
+            if (h > 0.25) {
+              tctx.fillStyle = withAlpha(surface.wallEdge, 0.16 + k * 0.1);
+              tctx.beginPath();
+              tctx.arc(x, y, 0.8 + h * 1.9, 0, Math.PI * 2);
+              tctx.fill();
+            }
+            if (h > 0.68) {
+              tctx.strokeStyle = withAlpha(surface.grid, 0.55);
+              tctx.lineWidth = 1.5;
+              tctx.beginPath();
+              tctx.arc(x + 8, y + 4, 10 + k * 14, Math.PI * 1.08, Math.PI * 1.72);
+              tctx.stroke();
+            }
+            if (k > 0.9) {
+              tctx.strokeStyle = withAlpha(surface.wallEdge, 0.25);
+              tctx.lineWidth = 1;
+              tctx.beginPath();
+              tctx.moveTo(x - 5, y);
+              tctx.lineTo(x - 1, y + 4);
+              tctx.lineTo(x + 3, y + 2);
+              tctx.stroke();
+            }
+            break;
+          }
+          case 'montagna': {
+            tctx.strokeStyle = withAlpha(surface.wallEdge, 0.22 + h * 0.12);
+            tctx.lineWidth = 1.2;
+            tctx.beginPath();
+            tctx.moveTo(x, y);
+            tctx.lineTo(x + 5 + k * 9, y + 3);
+            tctx.lineTo(x + 9 + h * 7, y + 8);
+            tctx.stroke();
+            if (k > 0.72) {
+              tctx.fillStyle = withAlpha('#ffffff', 0.3);
+              tctx.beginPath();
+              tctx.arc(x + 7, y + 11, 1.6 + h * 2.4, 0, Math.PI * 2);
+              tctx.fill();
+            }
+            if (h > 0.86) {
+              tctx.fillStyle = withAlpha(surface.wallEdge, 0.3);
+              tctx.beginPath();
+              tctx.ellipse(x + 12, y + 14, 3.2, 2.2, k * Math.PI, 0, Math.PI * 2);
+              tctx.fill();
+            }
+            break;
+          }
+          case 'mare': {
+            tctx.strokeStyle = withAlpha(surface.grid, 0.45 + h * 0.25);
+            tctx.lineWidth = 1.4;
+            tctx.beginPath();
+            tctx.moveTo(x - 9, y);
+            tctx.quadraticCurveTo(x - 4.5, y - 3.5, x, y);
+            tctx.quadraticCurveTo(x + 4.5, y + 3.5, x + 9, y);
+            tctx.stroke();
+            if (h > 0.62) {
+              tctx.beginPath();
+              tctx.moveTo(x - 5, y + 9);
+              tctx.quadraticCurveTo(x, y + 6.5, x + 5, y + 9);
+              tctx.stroke();
+            }
+            if (k > 0.85) {
+              tctx.fillStyle = withAlpha(surface.wallEdge, 0.3);
+              tctx.beginPath();
+              tctx.arc(x + 3, y - 7, 1.5, 0, Math.PI * 2);
+              tctx.fill();
+            }
+            break;
+          }
+          case 'bosco': {
+            tctx.strokeStyle = withAlpha(surface.wallEdge, 0.3 + h * 0.15);
+            tctx.lineWidth = 1.2;
+            tctx.beginPath();
+            tctx.moveTo(x, y + 5);
+            tctx.lineTo(x - 2, y - 3);
+            tctx.moveTo(x, y + 5);
+            tctx.lineTo(x + 1, y - 4);
+            tctx.moveTo(x, y + 5);
+            tctx.lineTo(x + 3, y - 2);
+            tctx.stroke();
+            if (k > 0.62) {
+              tctx.fillStyle = withAlpha(surface.wall, 0.3 + h * 0.15);
+              tctx.beginPath();
+              tctx.arc(x + 12, y + 7, 3 + h * 6, 0, Math.PI * 2);
+              tctx.fill();
+            }
+            if (h > 0.9) {
+              tctx.fillStyle = withAlpha(surface.accent, 0.55);
+              tctx.beginPath();
+              tctx.arc(x - 4, y + 2, 1.3, 0, Math.PI * 2);
+              tctx.fill();
+            }
+            break;
+          }
+          case 'citta': {
+            tctx.strokeStyle = withAlpha(surface.grid, 0.4);
+            tctx.lineWidth = 1;
+            tctx.strokeRect(x, y, 12 + h * 8, 9 + k * 7);
+            if (h > 0.72) {
+              tctx.fillStyle = withAlpha(surface.wallEdge, 0.22);
+              tctx.beginPath();
+              tctx.arc(x + 18, y + 15, 2.4, 0, Math.PI * 2);
+              tctx.fill();
+            }
+            if (k > 0.88) {
+              tctx.strokeStyle = withAlpha(surface.wallEdge, 0.3);
+              tctx.setLineDash([4, 4]);
+              tctx.beginPath();
+              tctx.moveTo(x - 10, y + 12);
+              tctx.lineTo(x + 14, y + 12);
+              tctx.stroke();
+              tctx.setLineDash([]);
+            }
+            break;
+          }
+          case 'sci-fi': {
+            const len = 8 + h * 18;
+            const bendY = y + (k > 0.5 ? 8 : -8);
+            tctx.strokeStyle = withAlpha(surface.accent, 0.2 + k * 0.15);
+            tctx.lineWidth = 1.2;
+            tctx.beginPath();
+            tctx.moveTo(x, y);
+            tctx.lineTo(x + len, y);
+            tctx.lineTo(x + len, bendY);
+            tctx.stroke();
+            if (k > 0.55) {
+              tctx.fillStyle = withAlpha(surface.accent, 0.4 + h * 0.3);
+              tctx.beginPath();
+              tctx.arc(x + len, bendY, 1.5, 0, Math.PI * 2);
+              tctx.fill();
+            }
+            if (h > 0.92) {
+              tctx.strokeStyle = withAlpha(surface.accent, 0.18);
+              tctx.beginPath();
+              tctx.arc(x + 6, y + 6, 5, 0, Math.PI * 2);
+              tctx.stroke();
+            }
+            break;
+          }
+          default:
+            break;
+        }
+      }
+    }
+    this.textureMs = performance.now() - started;
+    this.textureCache.set(environment.id, tile);
+    return tile;
+  }
+
+  /** Animated layer on top of the cached texture: motes drifting per environment. */
+  private drawAmbientMotion(ctx: CanvasRenderingContext2D, environment: Environment, surface: EnvironmentSurface): void {
+    const halfW = VIEW_W / 2;
+    const halfH = VIEW_H / 2;
+    const left = Math.max(0, this.camX - halfW);
+    const top = Math.max(0, this.camY - halfH);
+    const spanX = Math.min(WORLD_W, this.camX + halfW) - left;
+    const spanY = Math.min(WORLD_H, this.camY + halfH) - top;
+    if (spanX <= 0 || spanY <= 0) return;
+    let color = surface.wallEdge;
+    let driftX = 10;
+    let driftY = 0;
+    let dash = false;
+    switch (environment.id) {
+      case 'deserto': driftX = 16; driftY = -4; break;
+      case 'montagna': color = '#ffffff'; driftX = -5; driftY = 20; break;
+      case 'mare': color = surface.grid; driftX = 12; driftY = 0; break;
+      case 'bosco': color = surface.wall; driftX = 8; driftY = 8; dash = true; break;
+      case 'citta': color = surface.accent; driftX = 5; driftY = -12; break;
+      case 'sci-fi': color = surface.accent; driftX = 26; driftY = 0; dash = true; break;
+    }
+    const time = this.time;
+    for (let i = 0; i < 26; i += 1) {
+      const h = hash2(i, 7, 41);
+      const k = hash2(i, 9, 42);
+      const x = left + ((((h * spanX + time * driftX) % spanX) + spanX) % spanX);
+      const y = top + ((((k * spanY + time * driftY) % spanY) + spanY) % spanY);
+      const alpha = 0.12 + 0.18 * hash2(i, 3, 43);
+      ctx.fillStyle = withAlpha(color, alpha);
+      if (dash) {
+        ctx.fillRect(x, y, 3 + h * 4, 1.4);
+      } else {
+        ctx.beginPath();
+        ctx.arc(x, y, 0.8 + k * 1.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+
+  /** Track colour follows the terrain: grooves in sand, dust on rock, foam, grass, asphalt, neon. */
+  private trackColor(): string {
+    switch (this.environment.id) {
+      case 'mare':
+        return this.palette.light;
+      case 'bosco':
+        return this.surface.accent;
+      case 'citta':
+        return this.palette.ink;
+      case 'sci-fi':
+        return this.surface.accent;
+      default:
+        return this.surface.wallEdge;
+    }
+  }
+
+  /** Records a pair of tread marks every ~10 px travelled, capped and fading over time. */
+  private addTrackStamp(id: string, x: number, y: number, angle: number): void {
+    const last = this.trackStamps.get(id);
+    if (last && Math.hypot(x - last.x, y - last.y) < 10) return;
+    this.trackStamps.set(id, { x, y });
+    const color = this.trackColor();
+    const gap = 9;
+    for (const side of [-1, 1] as const) {
+      this.tracks.push({
+        x: x + Math.cos(angle + Math.PI / 2) * gap * side,
+        y: y + Math.sin(angle + Math.PI / 2) * gap * side,
+        angle,
+        age: 0,
+        maxAge: 6,
+        color,
+      });
+    }
+    if (this.tracks.length > 400) this.tracks.splice(0, this.tracks.length - 400);
+  }
+
+  private sampleTracks(state: GameState): void {
+    this.addTrackStamp('player', state.player.x, state.player.y, state.player.bodyAngle);
+    for (const enemy of state.enemies) {
+      if (enemy.revealed) this.addTrackStamp(`e${enemy.id}`, enemy.x, enemy.y, enemy.angle);
+    }
+  }
+
+  private drawTracks(ctx: CanvasRenderingContext2D): void {
+    ctx.lineCap = 'round';
+    for (const track of this.tracks) {
+      const fade = Math.max(0, 1 - track.age / track.maxAge);
+      if (fade <= 0.02) continue;
+      ctx.strokeStyle = withAlpha(track.color, fade * 0.45);
+      ctx.lineWidth = 3.6;
+      ctx.beginPath();
+      ctx.moveTo(track.x - Math.cos(track.angle) * 2.5, track.y - Math.sin(track.angle) * 2.5);
+      ctx.lineTo(track.x + Math.cos(track.angle) * 2.5, track.y + Math.sin(track.angle) * 2.5);
+      ctx.stroke();
+    }
+    ctx.lineCap = 'butt';
   }
 
   private drawObstacles(ctx: CanvasRenderingContext2D, obstacles: readonly Obstacle[]): void {

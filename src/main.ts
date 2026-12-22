@@ -33,6 +33,7 @@ declare global {
       snapshot: () => Record<string, unknown>;
       spawn: (kind: EnemyKind, dx: number, dy: number, reveal?: boolean) => boolean;
       setWave: (wave: number) => void;
+      bench: (frames?: number) => { frames: number; totalMs: number; avgMs: number; textureMs: number };
     };
   }
 }
@@ -782,6 +783,7 @@ function boot(): void {
         difficulty: state.difficulty,
         wave: state.wave,
         environment: environmentForWave(state.wave).id,
+        tracks: renderer.trackCount,
         wavePhase: state.wavePhase,
         score: state.score,
         kills: state.kills,
@@ -825,6 +827,17 @@ function boot(): void {
         state.wave = Math.max(1, Math.min(99, Math.floor(wave)));
         updateHud(true);
         renderer.render(state);
+      },
+      bench: (frames = 120) => {
+        const started = performance.now();
+        for (let i = 0; i < frames; i += 1) renderer.render(state);
+        const ms = performance.now() - started;
+        return {
+          frames,
+          totalMs: Math.round(ms * 10) / 10,
+          avgMs: Math.round((ms / frames) * 100) / 100,
+          textureMs: Math.round(renderer.textureMs * 10) / 10,
+        };
       },
     };
   }
