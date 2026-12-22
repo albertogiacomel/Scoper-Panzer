@@ -957,24 +957,37 @@ export class Renderer {
   private drawObstacles(ctx: CanvasRenderingContext2D, obstacles: readonly Obstacle[]): void {
     for (const obstacle of obstacles) {
       const seed = hash2(obstacle.x, obstacle.y, 11);
+      const variant = Math.floor(seed * 3);
       switch (this.environment.id) {
         case 'bosco':
-          this.drawTreeObstacle(ctx, obstacle, seed);
+          if (variant === 1) this.drawPineObstacle(ctx, obstacle, seed);
+          else if (variant === 2) this.drawBushObstacle(ctx, obstacle, seed);
+          else this.drawTreeObstacle(ctx, obstacle, seed);
           break;
         case 'montagna':
-          this.drawRockObstacle(ctx, obstacle, seed);
+          if (variant === 1) this.drawRockClusterObstacle(ctx, obstacle, seed);
+          else if (variant === 2) this.drawCliffObstacle(ctx, obstacle, seed);
+          else this.drawRockObstacle(ctx, obstacle, seed);
           break;
         case 'citta':
-          this.drawBuildingObstacle(ctx, obstacle, seed);
+          if (variant === 1) this.drawWarehouseObstacle(ctx, obstacle, seed);
+          else if (variant === 2) this.drawTankObstacle(ctx, obstacle, seed);
+          else this.drawBuildingObstacle(ctx, obstacle, seed);
           break;
         case 'mare':
-          this.drawPierObstacle(ctx, obstacle, seed);
+          if (variant === 1) this.drawIsletObstacle(ctx, obstacle, seed);
+          else if (variant === 2) this.drawRaftObstacle(ctx, obstacle, seed);
+          else this.drawPierObstacle(ctx, obstacle, seed);
           break;
         case 'sci-fi':
-          this.drawNeonObstacle(ctx, obstacle);
+          if (variant === 1) this.drawPylonObstacle(ctx, obstacle, seed);
+          else if (variant === 2) this.drawHoloCrateObstacle(ctx, obstacle, seed);
+          else this.drawNeonObstacle(ctx, obstacle);
           break;
         default:
-          this.drawRuinObstacle(ctx, obstacle, seed);
+          if (variant === 1) this.drawDuneObstacle(ctx, obstacle, seed);
+          else if (variant === 2) this.drawPillarObstacle(ctx, obstacle, seed);
+          else this.drawRuinObstacle(ctx, obstacle, seed);
           break;
       }
       // Ground integration: debris around the base so props sit in the terrain.
@@ -1318,6 +1331,496 @@ export class Renderer {
     ctx.arc(x + w / 2, y + h / 2, 5 + pulse * 2, 0, Math.PI * 2);
     ctx.stroke();
     this.obstacleBevel(ctx, obstacle);
+  }
+
+  /** Desert variant: wind-shaped dune mound with buried stones. */
+  private drawDuneObstacle(ctx: CanvasRenderingContext2D, obstacle: Obstacle, seed: number): void {
+    const { surface } = this;
+    const { x, y, w, h } = obstacle;
+    const cx = x + w / 2;
+    this.obstacleShadow(ctx, obstacle, Math.min(w, h) / 3);
+    const mound = ctx.createLinearGradient(0, y, 0, y + h);
+    mound.addColorStop(0, surface.groundAlt);
+    mound.addColorStop(0.5, surface.wall);
+    mound.addColorStop(1, surface.wallEdge);
+    ctx.fillStyle = mound;
+    ctx.beginPath();
+    ctx.moveTo(x + 2, y + h);
+    ctx.quadraticCurveTo(cx, y - h * 0.35, x + w - 2, y + h);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = withAlpha(surface.wallEdge, 0.5);
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    // Ripple arcs following the slope.
+    ctx.strokeStyle = withAlpha(surface.wallEdge, 0.3);
+    ctx.lineWidth = 1.2;
+    for (let i = 0; i < 5; i += 1) {
+      const ry = y + h * (0.25 + i * 0.14);
+      const rw = w * (0.22 + i * 0.07);
+      ctx.beginPath();
+      ctx.ellipse(cx + (hash2(i, seed, 1) - 0.5) * w * 0.2, ry, rw, h * 0.05, 0, Math.PI * 1.05, Math.PI * 1.95);
+      ctx.stroke();
+    }
+    // Buried stones.
+    for (let i = 0; i < 4; i += 1) {
+      const sx = x + 8 + hash2(i, seed, 2) * (w - 16);
+      const sy = y + h * (0.5 + hash2(i, seed, 3) * 0.45);
+      ctx.fillStyle = withAlpha(surface.wallEdge, 0.6);
+      ctx.beginPath();
+      ctx.ellipse(sx, sy, 3 + hash2(i, seed, 4) * 4, 2 + hash2(i, seed, 5) * 2.5, hash2(i, seed, 6), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  /** Desert variant: broken column with fluting. */
+  private drawPillarObstacle(ctx: CanvasRenderingContext2D, obstacle: Obstacle, seed: number): void {
+    const { surface } = this;
+    const { x, y, w, h } = obstacle;
+    const cx = x + w / 2;
+    const width = Math.max(18, Math.min(w * 0.46, 44));
+    this.obstacleShadow(ctx, obstacle, width / 3);
+    // Plinth.
+    ctx.fillStyle = surface.wallEdge;
+    ctx.beginPath();
+    ctx.roundRect(cx - width * 0.68, y + h - 10, width * 1.36, 10, 3);
+    ctx.fill();
+    // Shaft with a broken top.
+    const topY = y + 4 + hash2(0, seed, 7) * h * 0.16;
+    ctx.fillStyle = surface.wall;
+    ctx.beginPath();
+    ctx.moveTo(cx - width / 2, y + h - 8);
+    ctx.lineTo(cx - width / 2, topY + 6);
+    ctx.lineTo(cx - width * 0.2, topY);
+    ctx.lineTo(cx + width * 0.12, topY + 5);
+    ctx.lineTo(cx + width / 2, topY + 2);
+    ctx.lineTo(cx + width / 2, y + h - 8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = withAlpha(surface.wallEdge, 0.9);
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    // Fluting.
+    ctx.strokeStyle = withAlpha(surface.wallEdge, 0.35);
+    ctx.lineWidth = 1.2;
+    for (let i = -1; i <= 1; i += 1) {
+      ctx.beginPath();
+      ctx.moveTo(cx + i * width * 0.24, topY + 8);
+      ctx.lineTo(cx + i * width * 0.24, y + h - 10);
+      ctx.stroke();
+    }
+    // Chips.
+    for (let i = 0; i < 4; i += 1) {
+      ctx.fillStyle = withAlpha(surface.wallEdge, 0.4);
+      ctx.fillRect(cx - width / 2 + hash2(i, seed, 8) * width, topY + hash2(i, seed, 9) * (h - 20), 3, 2.5);
+    }
+  }
+
+  /** Mountain variant: boulder cluster. */
+  private drawRockClusterObstacle(ctx: CanvasRenderingContext2D, obstacle: Obstacle, seed: number): void {
+    const { surface } = this;
+    const { x, y, w, h } = obstacle;
+    this.obstacleShadow(ctx, obstacle, Math.min(w, h) / 3);
+    for (let i = 0; i < 3; i += 1) {
+      const scale = i === 0 ? 0.62 : 0.38;
+      const cx = x + w * (0.3 + hash2(i, seed, 11) * 0.4);
+      const cy = y + h * (i === 0 ? 0.6 : 0.32 + hash2(i, seed, 12) * 0.4);
+      const rx = w * scale * 0.5;
+      const ry = h * scale * 0.5;
+      ctx.fillStyle = i === 0 ? surface.wall : withAlpha(surface.wall, 0.92);
+      ctx.beginPath();
+      const points = 7;
+      for (let p = 0; p < points; p += 1) {
+        const angle = (Math.PI * 2 * p) / points;
+        const jitter = 0.75 + hash2(p, seed + i, 13) * 0.35;
+        const px = cx + Math.cos(angle) * rx * jitter;
+        const py = cy + Math.sin(angle) * ry * jitter;
+        if (p === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = withAlpha(surface.wallEdge, 0.8);
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      if (i === 0) {
+        ctx.fillStyle = withAlpha('#ffffff', 0.35);
+        ctx.beginPath();
+        ctx.ellipse(cx, cy - ry * 0.7, rx * 0.55, ry * 0.22, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+
+  /** Mountain variant: angular cliff slab with strata. */
+  private drawCliffObstacle(ctx: CanvasRenderingContext2D, obstacle: Obstacle, seed: number): void {
+    const { surface } = this;
+    const { x, y, w, h } = obstacle;
+    this.obstacleShadow(ctx, obstacle, 8);
+    ctx.fillStyle = surface.wall;
+    ctx.beginPath();
+    ctx.moveTo(x, y + h);
+    ctx.lineTo(x + w * 0.08, y + h * 0.2);
+    ctx.lineTo(x + w * (0.3 + seed * 0.2), y);
+    ctx.lineTo(x + w * 0.9, y + h * 0.12);
+    ctx.lineTo(x + w, y + h * 0.5);
+    ctx.lineTo(x + w * 0.86, y + h);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = withAlpha(surface.wallEdge, 0.9);
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.save();
+    ctx.clip();
+    // Strata.
+    for (let i = 1; i < 5; i += 1) {
+      const sy = y + (h * i) / 5 + hash2(i, seed, 14) * 6;
+      ctx.strokeStyle = withAlpha(surface.wallEdge, 0.25 + hash2(i, seed, 15) * 0.2);
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(x - 4, sy);
+      ctx.quadraticCurveTo(x + w / 2, sy - 6 + hash2(i, seed, 16) * 12, x + w + 4, sy + 2);
+      ctx.stroke();
+    }
+    // Snow ledge.
+    ctx.fillStyle = withAlpha('#ffffff', 0.4);
+    ctx.beginPath();
+    ctx.ellipse(x + w * 0.5, y + 2, w * 0.4, 8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  /** Sea variant: rocky islet with a foam ring. */
+  private drawIsletObstacle(ctx: CanvasRenderingContext2D, obstacle: Obstacle, seed: number): void {
+    const { surface, palette } = this;
+    const { x, y, w, h } = obstacle;
+    const cx = x + w / 2;
+    const cy = y + h / 2;
+    this.obstacleShadow(ctx, obstacle, Math.min(w, h) / 3);
+    // Foam ring.
+    ctx.strokeStyle = withAlpha(palette.light, 0.5);
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy + h * 0.18, w * 0.5, h * 0.3, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    // Rock.
+    ctx.fillStyle = surface.wallEdge;
+    ctx.beginPath();
+    const points = 8;
+    for (let p = 0; p < points; p += 1) {
+      const angle = (Math.PI * 2 * p) / points;
+      const jitter = 0.7 + hash2(p, seed, 17) * 0.3;
+      const px = cx + Math.cos(angle) * w * 0.36 * jitter;
+      const py = cy - h * 0.05 + Math.sin(angle) * h * 0.3 * jitter;
+      if (p === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = withAlpha(surface.wall, 0.9);
+    ctx.beginPath();
+    ctx.ellipse(cx - w * 0.06, cy - h * 0.12, w * 0.24, h * 0.18, -0.3, 0, Math.PI * 2);
+    ctx.fill();
+    // Water sparkle.
+    ctx.fillStyle = withAlpha(palette.light, 0.4);
+    for (let i = 0; i < 3; i += 1) {
+      ctx.beginPath();
+      ctx.arc(cx + (hash2(i, seed, 18) - 0.5) * w * 0.7, cy + h * 0.22 + hash2(i, seed, 19) * 4, 1.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  /** Sea variant: wooden raft with a mast. */
+  private drawRaftObstacle(ctx: CanvasRenderingContext2D, obstacle: Obstacle, seed: number): void {
+    const { surface, palette } = this;
+    const { x, y, w, h } = obstacle;
+    const cx = x + w / 2;
+    this.obstacleShadow(ctx, obstacle, 8);
+    // Planks.
+    for (let i = 0; i < 5; i += 1) {
+      const px = x + 4 + (i * (w - 8)) / 5;
+      ctx.fillStyle = i % 2 === 0 ? surface.wall : withAlpha(surface.wall, 0.82);
+      ctx.beginPath();
+      ctx.roundRect(px, y + h * 0.35, (w - 8) / 5 - 1, h * 0.6, 3);
+      ctx.fill();
+      ctx.strokeStyle = withAlpha(surface.wallEdge, 0.6);
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+    // Mast and flag.
+    ctx.strokeStyle = withAlpha(palette.ink, 0.8);
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(cx, y + h * 0.4);
+    ctx.lineTo(cx, y + 6);
+    ctx.stroke();
+    ctx.fillStyle = withAlpha(surface.accent, 0.9);
+    ctx.beginPath();
+    ctx.moveTo(cx, y + 6);
+    ctx.lineTo(cx + 16 + seed * 8, y + 12);
+    ctx.lineTo(cx, y + 18);
+    ctx.closePath();
+    ctx.fill();
+    // Rope.
+    ctx.strokeStyle = withAlpha(surface.wallEdge, 0.7);
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(cx, y + h * 0.5, w * 0.28, 0.2, Math.PI - 0.2);
+    ctx.stroke();
+  }
+
+  /** Forest variant: pine with layered needles. */
+  private drawPineObstacle(ctx: CanvasRenderingContext2D, obstacle: Obstacle, seed: number): void {
+    const { surface, palette } = this;
+    const { x, y, w, h } = obstacle;
+    const cx = x + w / 2;
+    this.obstacleShadow(ctx, obstacle, Math.min(w, h) / 3);
+    // Trunk.
+    ctx.fillStyle = withAlpha(palette.ink, 0.8);
+    ctx.fillRect(cx - 3, y + h * 0.72, 6, h * 0.28);
+    // Layered canopy.
+    for (let i = 0; i < 3; i += 1) {
+      const top = y + h * (0.08 + i * 0.22);
+      const spread = w * (0.22 + i * 0.11) + hash2(i, seed, 21) * 8;
+      ctx.fillStyle = i === 2 ? withAlpha(surface.wall, 0.95) : withAlpha(surface.wall, 0.85);
+      ctx.beginPath();
+      ctx.moveTo(cx, top);
+      ctx.lineTo(cx - spread, top + h * 0.3);
+      ctx.lineTo(cx + spread, top + h * 0.3);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = withAlpha(surface.wallEdge, 0.45);
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    }
+    // Needle ticks.
+    ctx.strokeStyle = withAlpha(surface.wallEdge, 0.35);
+    ctx.lineWidth = 1;
+    for (let i = 0; i < 10; i += 1) {
+      const nx = cx + (hash2(i, seed, 22) - 0.5) * w * 0.7;
+      const ny = y + h * (0.3 + hash2(i, seed, 23) * 0.45);
+      ctx.beginPath();
+      ctx.moveTo(nx, ny);
+      ctx.lineTo(nx + 3, ny + 4);
+      ctx.stroke();
+    }
+  }
+
+  /** Forest variant: low bush cluster. */
+  private drawBushObstacle(ctx: CanvasRenderingContext2D, obstacle: Obstacle, seed: number): void {
+    const { surface } = this;
+    const { x, y, w, h } = obstacle;
+    const cy = y + h * 0.6;
+    this.obstacleShadow(ctx, obstacle, Math.min(w, h) / 3);
+    for (let i = 0; i < 6; i += 1) {
+      const bx = x + w * (0.15 + hash2(i, seed, 24) * 0.7);
+      const by = cy + (hash2(i, seed, 25) - 0.5) * h * 0.35;
+      const radius = Math.min(w, h) * (0.16 + hash2(i, seed, 26) * 0.14);
+      ctx.fillStyle = i % 2 === 0 ? surface.wall : withAlpha(surface.wall, 0.85);
+      ctx.beginPath();
+      ctx.arc(bx, by, radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = withAlpha(surface.wallEdge, 0.4);
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
+    }
+    // Berries.
+    ctx.fillStyle = withAlpha(surface.accent, 0.8);
+    for (let i = 0; i < 4; i += 1) {
+      ctx.beginPath();
+      ctx.arc(x + w * (0.2 + hash2(i, seed, 27) * 0.6), cy - 4 + hash2(i, seed, 28) * 8, 1.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  /** City variant: low warehouse with skylights and a roll-up door. */
+  private drawWarehouseObstacle(ctx: CanvasRenderingContext2D, obstacle: Obstacle, seed: number): void {
+    const { surface, palette } = this;
+    const { x, y, w, h } = obstacle;
+    this.obstacleShadow(ctx, obstacle, 4);
+    ctx.fillStyle = surface.wall;
+    ctx.beginPath();
+    ctx.roundRect(x, y + h * 0.25, w, h * 0.75, 3);
+    ctx.fill();
+    ctx.strokeStyle = withAlpha(surface.wallEdge, 0.9);
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    // Flat roof.
+    ctx.fillStyle = withAlpha(surface.wallEdge, 0.35);
+    ctx.fillRect(x - 2, y + h * 0.2, w + 4, 6);
+    // Skylights.
+    for (let i = 0; i < 3; i += 1) {
+      ctx.fillStyle = withAlpha(surface.accent, 0.5);
+      ctx.fillRect(x + 8 + i * (w / 3), y + h * 0.22, w / 6, 3);
+    }
+    // Roll-up door.
+    const doorX = x + w * (0.28 + seed * 0.12);
+    ctx.fillStyle = withAlpha(surface.wallEdge, 0.75);
+    ctx.fillRect(doorX, y + h * 0.55, w * 0.36, h * 0.45);
+    ctx.strokeStyle = withAlpha(palette.ink, 0.4);
+    ctx.lineWidth = 1;
+    for (let dy = y + h * 0.6; dy < y + h; dy += 4) {
+      ctx.beginPath();
+      ctx.moveTo(doorX, dy);
+      ctx.lineTo(doorX + w * 0.36, dy);
+      ctx.stroke();
+    }
+    // Roof vent.
+    ctx.fillStyle = withAlpha(palette.ink, 0.6);
+    ctx.fillRect(x + w * 0.66, y + 4, 10, 8);
+  }
+
+  /** City variant: industrial tank with a dome and a ladder. */
+  private drawTankObstacle(ctx: CanvasRenderingContext2D, obstacle: Obstacle, seed: number): void {
+    const { surface } = this;
+    const { x, y, w, h } = obstacle;
+    const cx = x + w / 2;
+    const radius = Math.min(w * 0.42, 52);
+    this.obstacleShadow(ctx, obstacle, radius);
+    // Body.
+    const body = ctx.createLinearGradient(cx - radius, 0, cx + radius, 0);
+    body.addColorStop(0, withAlpha(surface.wallEdge, 0.9));
+    body.addColorStop(0.35, surface.wall);
+    body.addColorStop(1, withAlpha(surface.wallEdge, 0.8));
+    ctx.fillStyle = body;
+    ctx.fillRect(cx - radius, y + h * 0.3, radius * 2, h * 0.56);
+    // Dome.
+    ctx.beginPath();
+    ctx.ellipse(cx, y + h * 0.3, radius, h * 0.12, 0, Math.PI, Math.PI * 2);
+    ctx.fill();
+    // Base.
+    ctx.fillRect(cx - radius, y + h * 0.86, radius * 2, h * 0.12);
+    // Bands.
+    ctx.strokeStyle = withAlpha(surface.wallEdge, 0.6);
+    ctx.lineWidth = 1.5;
+    for (let i = 1; i <= 2; i += 1) {
+      const by = y + h * (0.3 + i * 0.18);
+      ctx.beginPath();
+      ctx.moveTo(cx - radius, by);
+      ctx.lineTo(cx + radius, by);
+      ctx.stroke();
+    }
+    // Ladder.
+    ctx.strokeStyle = withAlpha(surface.wallEdge, 0.7);
+    ctx.lineWidth = 1.2;
+    const lx = cx + radius * (0.4 + seed * 0.2);
+    ctx.beginPath();
+    ctx.moveTo(lx, y + h * 0.35);
+    ctx.lineTo(lx, y + h * 0.85);
+    ctx.stroke();
+    for (let ry = y + h * 0.4; ry < y + h * 0.85; ry += 6) {
+      ctx.beginPath();
+      ctx.moveTo(lx, ry);
+      ctx.lineTo(lx + 5, ry);
+      ctx.stroke();
+    }
+    // Pipe.
+    ctx.strokeStyle = withAlpha(surface.wallEdge, 0.8);
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(cx - radius, y + h * 0.7);
+    ctx.lineTo(cx - radius - 10, y + h * 0.7);
+    ctx.lineTo(cx - radius - 10, y + h);
+    ctx.stroke();
+  }
+
+  /** Sci-fi variant: data pylon with a glowing core. */
+  private drawPylonObstacle(ctx: CanvasRenderingContext2D, obstacle: Obstacle, seed: number): void {
+    const { surface, palette } = this;
+    const { x, y, w, h } = obstacle;
+    const cx = x + w / 2;
+    const pulse = 0.5 + 0.5 * Math.sin(this.time * 4 + seed * 6);
+    this.obstacleShadow(ctx, obstacle, 6);
+    // Hexagonal column.
+    ctx.fillStyle = withAlpha(palette.ink, 0.9);
+    ctx.beginPath();
+    ctx.moveTo(cx - w * 0.22, y + h);
+    ctx.lineTo(cx - w * 0.3, y + h * 0.2);
+    ctx.lineTo(cx, y + h * 0.06);
+    ctx.lineTo(cx + w * 0.3, y + h * 0.2);
+    ctx.lineTo(cx + w * 0.22, y + h);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = withAlpha(surface.accent, 0.8);
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+    // Core.
+    const core = ctx.createRadialGradient(cx, y + h * 0.5, 2, cx, y + h * 0.5, w * 0.3);
+    core.addColorStop(0, withAlpha(surface.accent, 0.5 + pulse * 0.4));
+    core.addColorStop(1, withAlpha(surface.accent, 0));
+    ctx.fillStyle = core;
+    ctx.beginPath();
+    ctx.arc(cx, y + h * 0.5, w * 0.3, 0, Math.PI * 2);
+    ctx.fill();
+    // Data lines.
+    ctx.strokeStyle = withAlpha(surface.accent, 0.4);
+    ctx.lineWidth = 1;
+    for (let i = 0; i < 4; i += 1) {
+      const ly = y + h * (0.25 + i * 0.16);
+      ctx.beginPath();
+      ctx.moveTo(cx - w * 0.16, ly);
+      ctx.lineTo(cx + w * 0.16, ly);
+      ctx.stroke();
+    }
+    // Antenna.
+    ctx.strokeStyle = withAlpha(surface.accent, 0.9);
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(cx, y + h * 0.06);
+    ctx.lineTo(cx, y - 8);
+    ctx.stroke();
+    ctx.fillStyle = withAlpha(surface.accent, 0.9);
+    ctx.beginPath();
+    ctx.arc(cx, y - 8, 2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  /** Sci-fi variant: holographic crate with projected edges. */
+  private drawHoloCrateObstacle(ctx: CanvasRenderingContext2D, obstacle: Obstacle, _seed: number): void {
+    const { surface, palette } = this;
+    const { x, y, w, h } = obstacle;
+    const inset = Math.min(w, h) * 0.14;
+    this.obstacleShadow(ctx, obstacle, 8);
+    // Solid crate.
+    ctx.fillStyle = withAlpha(palette.ink, 0.85);
+    ctx.beginPath();
+    ctx.roundRect(x + inset, y + inset, w - inset * 2, h - inset * 2, 6);
+    ctx.fill();
+    ctx.strokeStyle = withAlpha(surface.accent, 0.7);
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    // Projected holo edges.
+    ctx.strokeStyle = withAlpha(surface.accent, 0.35);
+    ctx.lineWidth = 1;
+    ctx.setLineDash([5, 4]);
+    ctx.beginPath();
+    ctx.roundRect(x + inset * 0.4, y + inset * 0.4, w - inset * 0.8, h - inset * 0.8, 8);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    // Scan grid.
+    ctx.strokeStyle = withAlpha(surface.accent, 0.22);
+    for (let gx = x + inset * 2; gx < x + w - inset; gx += 10) {
+      ctx.beginPath();
+      ctx.moveTo(gx, y + inset);
+      ctx.lineTo(gx, y + h - inset);
+      ctx.stroke();
+    }
+    for (let gy = y + inset * 2; gy < y + h - inset; gy += 10) {
+      ctx.beginPath();
+      ctx.moveTo(x + inset, gy);
+      ctx.lineTo(x + w - inset, gy);
+      ctx.stroke();
+    }
+    // Corner markers.
+    ctx.fillStyle = withAlpha(surface.accent, 0.8);
+    for (const [mx, my] of [
+      [x + inset, y + inset],
+      [x + w - inset, y + inset],
+      [x + inset, y + h - inset],
+      [x + w - inset, y + h - inset],
+    ] as const) {
+      ctx.fillRect(mx - 2, my - 2, 4, 4);
+    }
   }
 
   private drawPickups(ctx: CanvasRenderingContext2D, state: GameState): void {
