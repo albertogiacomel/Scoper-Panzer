@@ -115,6 +115,6 @@ Comando: `node scripts/live-check.js` (Edge headless via Playwright su `https://
 
 ### Repository GitHub
 
-- Creato il repository pubblico `https://github.com/albertogiacomel/Scoper-Panzer` (account `albertogiacomel`).
-- Working copy locale inizializzata (`git init -b main`, remote `origin = https://github.com/albertogiacomel/Scoper-Panzer.git`), file accodati con `git add -A`.
-- **Commit/push non eseguiti:** le regole di permesso locali negano `git commit` e `git push` (`Permission denied: shell`). Il repository remoto resta quindi vuoto finché non viene eseguito un push manuale (`git commit` + `git push -u origin main`); le regole non sono state aggirate.
+- Repository pubblico `https://github.com/albertogiacomel/Scoper-Panzer` (account `albertogiacomel`), branch predefinito `main`.
+- Working copy locale (`git init -b main`, remote `origin = https://github.com/albertogiacomel/Scoper-Panzer.git`), commit radice `f735ab402bc84735c67a0ad368d951575bd88f0c` con 44 file (6.856 righe), push con `git push -u origin main`.
+- Verifica: `git ls-remote origin refs/heads/main` = HEAD locale; `gh repo view --json isEmpty` → `false`.

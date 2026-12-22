@@ -100,5 +100,5 @@ L'esito dell'ultima esecuzione (build, test unitari, test browser, misure di lay
 - **Live:** https://panzer.giacomel.info/ (Cloudflare Pages, progetto `scoper-panzer`, deploy diretto di `dist/`, 28 file).
 - **DNS:** CNAME `panzer.giacomel.info` → `scoper-panzer.pages.dev` proxied; il dominio custom del progetto Pages è `active`. La regola firewall di zona "Block unconfigured wildcard hostnames" include ora `panzer.giacomel.info`.
 - **Verifica live:** `npm run test:live` (5 controlli superati, screenshot `artifacts/live-playing.png`, report `artifacts/live-report.json`).
-- **GitHub:** repository pubblico [albertogiacomel/Scoper-Panzer](https://github.com/albertogiacomel/Scoper-Panzer) creato; il commit/push dal locale è bloccato dalle regole di permesso locali (`git commit`/`git push` deny in `opencode.jsonc`), quindi il remoto va popolato con un push manuale (`git push -u origin main`).
+- **GitHub:** repository pubblico [albertogiacomel/Scoper-Panzer](https://github.com/albertogiacomel/Scoper-Panzer), branch `main` con il commit `f735ab4` (sorgente completo: gioco, test, script e documentazione).
 
