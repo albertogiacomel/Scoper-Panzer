@@ -14,6 +14,7 @@ import {
   hitChance,
   otherArmy,
   passTurn,
+  placeTerrain,
   quadrantCells,
   rangeBetween,
   searchCell,
@@ -127,7 +128,10 @@ function unitScore(unit: BoardUnit | null): number {
 export function advanceAssignment(state: BoardState, quadrant: number, army: Army): number[] {
   const indices = quadrantCells(state, quadrant);
   const enemyRow = deploymentRow(state, otherArmy(army));
-  const blocked = indices.map(index => Boolean(cellAt(state, index).unit?.blocked));
+  // Blocked heavies and terrain cards stay where they are.
+  const blocked = indices.map(
+    index => Boolean(cellAt(state, index).unit?.blocked) || cellAt(state, index).terrain !== null,
+  );
   const freePositions = [0, 1, 2, 3].filter(position => !blocked[position]);
   const items = freePositions.map(position => {
     const source = indices[position] ?? 0;
@@ -147,6 +151,21 @@ export function advanceAssignment(state: BoardState, quadrant: number, army: Arm
     assignment[slot] = sorted[i]?.src ?? indices[slot] ?? 0;
   });
   return assignment;
+}
+
+/** Deterministic terrain placement for the computer opponent, spread on its half. */
+export function placeAiTerrain(state: BoardState): void {
+  let guard = 0;
+  while (state.terrainHands.de.length > 0 && guard < 8) {
+    guard += 1;
+    const candidates = state.cells.filter(
+      cell => cell.row >= 1 && cell.row <= state.rows / 2 - 1 && !cell.terrain && !cell.unit,
+    );
+    if (candidates.length === 0) return;
+    const pick = candidates[(state.terrainHands.de.length * 5 + 1) % candidates.length];
+    if (!pick) return;
+    placeTerrain(state, 'de', 0, pick.index);
+  }
 }
 
 /** Plays exactly one action for the army whose turn it is. */

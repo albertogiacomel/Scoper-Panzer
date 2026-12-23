@@ -14,11 +14,13 @@ import {
   declineFire,
   declineMove,
   deploySquad,
+  drawTerrain,
   exploreQuadrant,
   fireAt,
   firingHand,
   hitChance,
   passTurn,
+  placeTerrain,
   quadrantAt,
   quadrantCells,
   quadrantsContaining,
@@ -31,9 +33,10 @@ import {
   type BoardLogEntry,
   type BoardState,
   type BoardUnit,
+  type TerrainKind,
   type UnitId,
 } from './board.js';
-import { runAiTurn } from './board-ai.js';
+import { placeAiTerrain, runAiTurn } from './board-ai.js';
 
 export type BoardSound = 'select' | 'move' | 'fire' | 'hit' | 'miss' | 'win' | 'lose';
 
@@ -60,10 +63,17 @@ export interface BoardControllerOptions {
 }
 
 type Armed = 'move' | 'explore' | 'search' | null;
-type UiMode = 'squad' | 'deploy' | 'playing';
+type UiMode = 'squad' | 'terrain' | 'deploy' | 'playing';
 
 const PLAYER: Army = 'us';
 const ENEMY: Army = 'de';
+
+function terrainLabelKey(kind: TerrainKind): string {
+  if (kind === 'meadow') return 'terrainMeadow';
+  if (kind === 'hill') return 'terrainHill';
+  if (kind === 'lake') return 'terrainLake';
+  return 'terrainMountain';
+}
 
 export class BoardController {
   private readonly options: BoardControllerOptions;
@@ -75,9 +85,11 @@ export class BoardController {
   private moveAssignment: number[] = [];
   private swap: number | null = null;
   private attackerIndex: number | null = null;
+  private terrainChoice = 0;
   private aiTimer: number | undefined;
   private openFlag = false;
   private resultAnnounced = false;
+  private aiTrace: number[] = [];
 
   constructor(options: BoardControllerOptions) {
     this.options = options;
@@ -107,8 +119,10 @@ export class BoardController {
     this.moveAssignment = [];
     this.swap = null;
     this.attackerIndex = null;
+    this.terrainChoice = 0;
     this.openFlag = true;
     this.resultAnnounced = false;
+    this.aiTrace = [];
     this.options.panel.hidden = false;
     this.options.result.hidden = true;
     this.render();
@@ -151,7 +165,14 @@ export class BoardController {
       this.aiTimer = undefined;
       const current = this.state;
       if (!current || !this.openFlag) return;
-      runAiTurn(current);
+      try {
+        runAiTurn(current);
+      } catch (error) {
+        console.error('Scope Panzer: mossa AI non riuscita', error);
+        if (current.pending) current.pending = null;
+        if (current.phase === 'playing' && current.turn === ENEMY) passTurn(current);
+      }
+      this.aiTrace = this.traceLastAction();
       this.render();
       this.scheduleAi();
     }, 750);
@@ -163,6 +184,17 @@ export class BoardController {
 
   private cellCode(row: number, col: number): string {
     return `${String.fromCharCode(65 + col)}${row + 1}`;
+  }
+
+  /** "B2-C3" label for a 2x2 quadrant. */
+  private anchorCode(quadrant: number): string {
+    const state = this.state;
+    if (!state) return '';
+    const topLeft = quadrantCells(state, quadrant)[0];
+    if (topLeft === undefined) return '';
+    const cell = cellAt(state, topLeft);
+    const bottomRight = this.cellCode(Math.min(cell.row + 1, state.rows - 1), Math.min(cell.col + 1, state.cols - 1));
+    return `${this.cellCode(cell.row, cell.col)}-${bottomRight}`;
   }
 
   // ---- Rendering ---------------------------------------------------------
@@ -232,6 +264,15 @@ export class BoardController {
       for (let col = 0; col < state.cols; col += 1) active.add(row * state.cols + col);
       return active;
     }
+    if (this.mode === 'terrain') {
+      if (state.terrainHands.us.length === 0) return active;
+      for (const cell of state.cells) {
+        if (cell.row === 0 || cell.row === state.rows - 1) continue;
+        if (cell.terrain || cell.unit) continue;
+        active.add(cell.index);
+      }
+      return active;
+    }
     if (state.phase !== 'playing' || state.turn !== PLAYER) return active;
     const pending = state.pending;
     if (pending?.kind === 'move') {
@@ -270,7 +311,16 @@ export class BoardController {
       if (deployPreview?.has(cell.index)) unit = deployPreview.get(cell.index) ?? null;
       else if (movePreview?.has(cell.index)) unit = movePreview.get(cell.index) ?? null;
       const visible = unit !== null && (unit.army === PLAYER || unit.revealed);
-      if (unit && visible) {
+      if (cell.terrain) {
+        button.classList.add('sp-bcell--terrain', `sp-terrain--${cell.terrain}`);
+        const emblem = document.createElement('span');
+        emblem.className = 'sp-bcell-emblem sp-bcell-emblem--corner';
+        emblem.textContent = cell.owner === 'us' ? '★' : '✚';
+        const terrainLabel = document.createElement('span');
+        terrainLabel.className = 'sp-bcell-terrain';
+        terrainLabel.textContent = this.t(terrainLabelKey(cell.terrain));
+        button.append(emblem, terrainLabel);
+      } else if (unit && visible) {
         button.classList.add('sp-bcell--unit');
         button.classList.add(`sp-bcell--${unit.army}`);
         const name = document.createElement('span');
@@ -287,9 +337,14 @@ export class BoardController {
         button.append(emblem);
       }
       if (active.has(cell.index)) button.classList.add('is-active');
+      if (this.aiTrace.includes(cell.index)) button.classList.add('is-last');
       if (this.swap === cell.index) button.classList.add('is-swap');
-      const unitLabel = unit ? UNIT_SPECS[unit.spec].name : this.t('boardForestCard');
-      button.setAttribute('aria-label', `${this.cellCode(cell.row, cell.col)}, ${this.armyName(cell.owner)}, ${unitLabel}`);
+      const contentLabel = cell.terrain
+        ? this.t(terrainLabelKey(cell.terrain))
+        : unit
+          ? UNIT_SPECS[unit.spec].name
+          : this.t('boardForestCard');
+      button.setAttribute('aria-label', `${this.cellCode(cell.row, cell.col)}, ${this.armyName(cell.owner)}, ${contentLabel}`);
       nodes.push(button);
     }
     this.options.grid.replaceChildren(...nodes);
@@ -369,6 +424,10 @@ export class BoardController {
       );
       return;
     }
+    if (this.mode === 'terrain') {
+      this.renderTerrainStep(container);
+      return;
+    }
     if (state.phase === 'over') {
       container.append(this.note(this.t('boardBattleOver')));
       return;
@@ -388,18 +447,26 @@ export class BoardController {
         const cell = cellAt(state, cellIndex);
         const source = this.moveAssignment[slot];
         const unit = source === undefined ? cell.unit : cellAt(state, source).unit;
+        const fixed = cell.terrain !== null || Boolean(unit?.blocked) || Boolean(source !== undefined && cellAt(state, source).terrain);
+        const label = cell.terrain
+          ? this.t(terrainLabelKey(cell.terrain))
+          : unit
+            ? UNIT_SPECS[unit.spec].name
+            : this.t('boardForestCard');
         const item = document.createElement('li');
-        const slotButton = this.button(
-          `${this.cellCode(cell.row, cell.col)} · ${unit ? UNIT_SPECS[unit.spec].name : this.t('boardForestCard')}`,
-          () => this.swapQuadrantCell(cellIndex, pending.quadrant),
+        const slotButton = this.button(`${this.cellCode(cell.row, cell.col)} · ${label}`, () =>
+          this.swapQuadrantCell(cellIndex, pending.quadrant),
         );
         slotButton.classList.add('sp-board-slot');
+        if (fixed) slotButton.classList.add('is-fixed');
         if (this.swap === cellIndex) slotButton.classList.add('is-selected');
         item.append(slotButton);
         list.append(item);
       });
       container.append(list);
-      const blocked = indices.some(index => Boolean(cellAt(state, index).unit?.blocked));
+      const blocked = indices.some(
+        index => Boolean(cellAt(state, index).terrain || cellAt(state, index).unit?.blocked),
+      );
       container.append(
         this.button(this.t('boardRotate'), () => this.rotateMove(pending.quadrant), { disabled: blocked }),
         this.button(this.t('boardConfirmMove'), () => this.confirmMove(), { primary: true }),
@@ -505,14 +572,78 @@ export class BoardController {
           this.render();
           return;
         }
-        const row = current.rows - 1;
-        this.deployment = this.selection.map((_, i) => row * current.cols + i);
-        this.mode = 'deploy';
+        drawTerrain(current, PLAYER);
+        drawTerrain(current, ENEMY);
+        this.mode = 'terrain';
+        this.terrainChoice = 0;
         this.swap = null;
         this.sound('select');
         this.render();
       }, { primary: true, disabled: this.selection.length === 0 || points > scenario.points }),
     );
+  }
+
+  private renderTerrainStep(container: HTMLElement): void {
+    const state = this.state;
+    if (!state) return;
+    const hand = state.terrainHands.us;
+    if (hand.length === 0) {
+      container.append(
+        this.note(this.t('boardTerrainDone')),
+        this.button(this.t('boardDeployUnits'), () => {
+          const current = this.state;
+          if (!current) return;
+          this.mode = 'deploy';
+          const row = current.rows - 1;
+          this.deployment = this.selection.map((_, i) => row * current.cols + i);
+          this.swap = null;
+          this.render();
+        }, { primary: true }),
+      );
+      return;
+    }
+    container.append(this.note(this.t('boardTerrainHint')));
+    const chips = document.createElement('div');
+    chips.className = 'sp-board-chips';
+    const active = Math.min(this.terrainChoice, hand.length - 1);
+    hand.forEach((card, i) => {
+      const chip = this.button(this.t(terrainLabelKey(card)), () => {
+        this.terrainChoice = i;
+        this.render();
+      });
+      chip.classList.add('sp-board-chip');
+      if (active === i) chip.classList.add('is-selected');
+      chips.append(chip);
+    });
+    container.append(chips);
+    container.append(this.button(this.t('boardTerrainAuto'), () => this.autoPlacePlayerTerrain()));
+  }
+
+  private placePlayerTerrain(index: number): void {
+    const state = this.state;
+    if (!state) return;
+    const hand = state.terrainHands.us;
+    if (hand.length === 0) return;
+    const cell = cellAt(state, index);
+    if (cell.row === 0 || cell.row === state.rows - 1 || cell.terrain || cell.unit) return;
+    placeTerrain(state, PLAYER, Math.min(this.terrainChoice, hand.length - 1), index);
+    this.terrainChoice = 0;
+    this.sound('select');
+    this.render();
+  }
+
+  private autoPlacePlayerTerrain(): void {
+    const state = this.state;
+    if (!state) return;
+    while (state.terrainHands.us.length > 0) {
+      const cell = state.cells.find(
+        candidate => candidate.row > 0 && candidate.row < state.rows - 1 && !candidate.terrain && !candidate.unit,
+      );
+      if (!cell) break;
+      placeTerrain(state, PLAYER, 0, cell.index);
+    }
+    this.terrainChoice = 0;
+    this.render();
   }
 
   private renderFirePanel(container: HTMLElement, targetIndex: number): void {
@@ -583,9 +714,9 @@ export class BoardController {
       case 'deploy':
         return this.t('boardLogDeploy', { army: this.armyName(entry.army) });
       case 'move':
-        return this.t('boardLogMove', { army: this.armyName(entry.army) });
+        return this.t('boardLogMove', { army: this.armyName(entry.army), cell: this.anchorCode(entry.quadrant) });
       case 'exploreGained':
-        return this.t('boardLogExploreGained', { army: this.armyName(entry.army) });
+        return this.t('boardLogExploreGained', { army: this.armyName(entry.army), cell: this.anchorCode(entry.quadrant) });
       case 'exploreFound':
         return this.t('boardLogExploreFound', {
           army: this.armyName(entry.army),
@@ -605,6 +736,9 @@ export class BoardController {
           target: UNIT_SPECS[entry.target].name,
           range: entry.range,
           result: entry.hit ? this.t('boardLogHit') : this.t('boardLogMiss'),
+          card: this.t(
+            entry.drawn === 'hit' ? 'boardCardHit' : entry.drawn === 'missRange' ? 'boardCardMissRange' : 'boardCardMissArmor',
+          ),
         });
       case 'destroyed':
         return this.t('boardLogDestroyed', { unit: UNIT_SPECS[entry.unit].name });
@@ -677,6 +811,10 @@ export class BoardController {
     if (!state) return;
     if (this.mode === 'deploy') {
       this.swapDeployment(index);
+      return;
+    }
+    if (this.mode === 'terrain') {
+      this.placePlayerTerrain(index);
       return;
     }
     if (state.phase !== 'playing' || state.turn !== PLAYER) return;
@@ -775,17 +913,19 @@ export class BoardController {
       this.render();
       return;
     }
-    const blocked = indices.map(cellIndex => Boolean(cellAt(state, cellIndex).unit?.blocked));
-    const sourceA = this.moveAssignment[firstSlot];
-    const sourceB = this.moveAssignment[slot];
-    const touchesBlocked =
-      blocked[firstSlot] ||
-      blocked[slot] ||
-      (sourceA !== undefined && Boolean(cellAt(state, sourceA).unit?.blocked)) ||
-      (sourceB !== undefined && Boolean(cellAt(state, sourceB).unit?.blocked));
-    if (!touchesBlocked) {
-      this.moveAssignment[firstSlot] = sourceB ?? index;
-      this.moveAssignment[slot] = sourceA ?? this.swap;
+    const fixed = (position: number): boolean => {
+      const cellIndex = indices[position];
+      if (cellIndex === undefined) return true;
+      if (cellAt(state, cellIndex).terrain || cellAt(state, cellIndex).unit?.blocked) return true;
+      const source = this.moveAssignment[position];
+      if (source === undefined) return true;
+      return Boolean(cellAt(state, source).terrain || cellAt(state, source).unit?.blocked);
+    };
+    if (!fixed(firstSlot) && !fixed(slot)) {
+      const sourceA = this.moveAssignment[firstSlot] ?? index;
+      const sourceB = this.moveAssignment[slot] ?? this.swap;
+      this.moveAssignment[firstSlot] = sourceB;
+      this.moveAssignment[slot] = sourceA;
       this.sound('select');
     }
     this.swap = null;
@@ -806,7 +946,7 @@ export class BoardController {
     const state = this.state;
     if (!state) return;
     const indices = quadrantCells(state, quadrant);
-    if (indices.some(index => cellAt(state, index).unit?.blocked)) return;
+    if (indices.some(index => cellAt(state, index).terrain || cellAt(state, index).unit?.blocked)) return;
     this.moveAssignment = this.moveAssignment.map(
       (_, slot) => this.moveAssignment[(slot + 1) % 4] ?? indices[slot] ?? 0,
     );
@@ -850,6 +990,7 @@ export class BoardController {
     deploySquad(state, PLAYER, this.deployment);
     const aiSquad = autoSquad(state, ENEMY);
     setSquad(state, ENEMY, aiSquad);
+    placeAiTerrain(state);
     const row = 0;
     deploySquad(state, ENEMY, aiSquad.map((_, i) => row * state.cols + i));
     this.mode = 'playing';
@@ -861,8 +1002,32 @@ export class BoardController {
   }
 
   private afterAction(): void {
+    this.aiTrace = [];
     this.render();
     this.scheduleAi();
+  }
+
+  /** Cells touched by the last enemy action, so hidden moves stay legible. */
+  private traceLastAction(): number[] {
+    const state = this.state;
+    if (!state) return [];
+    for (let i = state.log.length - 1; i >= 0; i -= 1) {
+      const entry = state.log[i];
+      if (!entry || entry.kind === 'turn') continue;
+      switch (entry.kind) {
+        case 'move':
+        case 'exploreGained':
+          return quadrantCells(state, entry.quadrant);
+        case 'exploreFound':
+        case 'searchEmpty':
+        case 'searchFound':
+        case 'fire':
+          return [entry.row * state.cols + entry.col];
+        default:
+          return [];
+      }
+    }
+    return [];
   }
 
   // ---- Debug -------------------------------------------------------------
@@ -905,6 +1070,9 @@ export class BoardController {
       lastLog: state.log.at(-1)?.kind ?? null,
       shots: state.shots,
       hits: state.hits,
+      terrain: state.cells.filter(cell => cell.terrain).map(cell => ({ index: cell.index, kind: cell.terrain })),
+      terrainHand: state.terrainHands.us.length,
+      terrainDeck: state.terrainDeck.length,
     };
   }
 }

@@ -258,11 +258,23 @@ try {
   assert(picked.points === 12 && picked.selection.length === 4, `squad should be 12 points / 4 units, got ${picked.points}/${picked.selection.length}`);
   await page.locator('#board-actions .ag-button--primary').click(); // Schiera
   await page.waitForTimeout(120);
+  const terrainStep = await boardSnapshot();
+  assert(terrainStep.terrainHand === 2 && terrainStep.terrain.length === 0, 'terrain should be drawn before placement');
+  await page.locator('#board-actions .sp-board-chip').first().click();
+  await page.locator('#board-grid .sp-bcell.is-active').first().click();
+  const afterOneTerrain = await boardSnapshot();
+  assert(afterOneTerrain.terrainHand === 1 && afterOneTerrain.terrain.length === 1, 'one terrain card placed by hand');
+  await page.getByRole('button', { name: 'Piazza automaticamente' }).click();
+  const afterTerrain = await boardSnapshot();
+  assert(afterTerrain.terrainHand === 0 && afterTerrain.terrain.length === 2, 'both terrain cards placed');
+  await page.locator('#board-actions .ag-button--primary').click(); // Schiera unità
+  await page.waitForTimeout(120);
   await page.locator('#board-actions .ag-button--primary').click(); // Inizia la battaglia
   await page.waitForTimeout(200);
   const playing = await boardSnapshot();
   assert(playing.phase === 'playing' && playing.turn === 'us', `battle should start on the American turn (${playing.phase}/${playing.turn})`);
   assert(playing.playerSquad.length === 4 && playing.enemySquad.length >= 1, 'both squads should be deployed');
+  assert(playing.terrain.length === 4, `both armies should have placed 2 terrain cards, got ${playing.terrain.length}`);
   assert(
     playing.cells.filter(cell => cell.unit && cell.unit.army === 'de').every(cell => cell.unit.revealed === false),
     'German units start hidden',
@@ -274,7 +286,7 @@ try {
     const dialog = document.getElementById('board-rules');
     return { open: dialog.open, cards: dialog.querySelectorAll('.sp-guide-card').length };
   });
-  assert(rulesOpen.open && rulesOpen.cards === 6, `board rules dialog should show 6 cards, got ${rulesOpen.cards}`);
+  assert(rulesOpen.open && rulesOpen.cards === 7, `board rules dialog should show 7 cards, got ${rulesOpen.cards}`);
   await shot('18-board-rules.png');
   await page.click('#board-rules .ag-button');
   await page.waitForTimeout(120);
@@ -288,8 +300,10 @@ try {
   assert(moveBefore.pending === 'move', `movement should open the quadrant arrangement (pending ${moveBefore.pending})`);
   const slots = page.locator('#board-actions .sp-board-slot');
   assert((await slots.count()) === 4, 'movement should list the 4 quadrant cards');
-  await slots.nth(0).click();
-  await slots.nth(1).click();
+  const movableSlots = page.locator('#board-actions .sp-board-slot:not(.is-fixed)');
+  assert((await movableSlots.count()) >= 2, 'movement should offer at least two movable slots');
+  await movableSlots.nth(0).click();
+  await movableSlots.nth(1).click();
   await shot('19-board-move.png');
   await page.locator('#board-actions .ag-button--primary').click(); // Conferma movimento
   await page.waitForTimeout(150);
@@ -297,6 +311,12 @@ try {
   assert(afterMove.pending === null && afterMove.turn === 'de', `movement should end the American turn (${afterMove.turn}/${afterMove.pending})`);
   const afterMoveAi = await waitBoard(state => state.phase === 'playing' && state.turn === 'us', 10000, 'AI answer after movement');
   assert(afterMoveAi.logLength > moveBefore.logLength, 'movement and the AI answer should be logged');
+  const aiFeedback = await page.evaluate(() => ({
+    status: document.getElementById('board-status').textContent.trim(),
+    traced: document.querySelectorAll('#board-grid .sp-bcell.is-last').length,
+  }));
+  assert(aiFeedback.status.length > 0, 'board status should describe the last event');
+  assert(aiFeedback.traced > 0, `the AI action should be traced on the board, got ${aiFeedback.traced} cells`);
 
   // Exploration is still available: explore, confirm the optional move, let the AI answer.
   const exploreButton = page.getByRole('button', { name: 'Esplorazione', exact: true });

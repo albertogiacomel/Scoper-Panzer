@@ -11,10 +11,13 @@ import {
   createBoard,
   declineMove,
   deploySquad,
+  drawTerrain,
   exploreQuadrant,
   fireAt,
   firingHand,
+  hasLineOfSight,
   passTurn,
+  placeTerrain,
   quadrantCells,
   quadrantAt,
   quadrantCount,
@@ -25,7 +28,7 @@ import {
   startMove,
   validateSquad,
 } from '../dist/js/board.js';
-import { runAiTurn } from '../dist/js/board-ai.js';
+import { placeAiTerrain, runAiTurn } from '../dist/js/board-ai.js';
 
 const US_ROW = 5;
 const DE_ROW = 0;
@@ -321,6 +324,79 @@ test('AI versus AI finishes every seeded battle and stays deterministic', () => 
     const first = play(seed);
     assert.equal(first, play(seed), `seed ${seed} must replay identically`);
   }
+});
+
+test('terrain cards are drawn once per army from the shared deck', () => {
+  const a = createBoard({ seed: 5 });
+  const b = createBoard({ seed: 5 });
+  const handA = drawTerrain(a, 'us');
+  assert.equal(handA.length, 2);
+  assert.deepEqual(handA, drawTerrain(b, 'us'), 'same seed, same draw');
+  assert.equal(a.terrainDeck.length, 6);
+  assert.deepEqual(drawTerrain(a, 'us'), handA, 'no redraw');
+  assert.equal(a.terrainDeck.length, 6);
+  assert.equal(drawTerrain(a, 'de').length, 2);
+  assert.equal(a.terrainDeck.length, 4);
+});
+
+test('terrain placement replaces a forest card outside the deployment rows', () => {
+  const state = createBoard({ seed: 6 });
+  setSquad(state, 'us', ['sherman']);
+  const hand = drawTerrain(state, 'us');
+  const card = hand[0];
+  assert.throws(() => placeTerrain(state, 'us', 0, 0), /schieramento/);
+  assert.throws(() => placeTerrain(state, 'us', 0, 20), /schieramento/);
+  placeTerrain(state, 'us', 0, 8);
+  assert.equal(cellAt(state, 8).terrain, card);
+  assert.equal(state.terrainHands.us.length, 1);
+  assert.throws(() => placeTerrain(state, 'us', 0, 8), /terreno/);
+});
+
+test('high ground blocks line of sight and firing', () => {
+  const state = setup({ us: ['sherman'], de: ['panzer4'] }, 7);
+  const usCell = relocate(state, 20, 13); // row 3
+  const deCell = relocate(state, 0, 5); // row 1, range 2
+  assert.equal(hasLineOfSight(state, usCell, deCell), true);
+  assert.equal(canFireAt(state, usCell, deCell), true);
+  cellAt(state, 9).terrain = 'hill'; // exactly between them
+  assert.equal(hasLineOfSight(state, usCell, deCell), false);
+  assert.equal(canFireAt(state, usCell, deCell), false);
+  assert.equal(hasLineOfSight(state, usCell, 12), true, 'adjacent cards are unaffected');
+});
+
+test('high ground changes the firing hand', () => {
+  const state = setup({ us: ['sherman'], de: ['panzer4'] }, 8);
+  const usCell = relocate(state, 20, 17); // row 4
+  const deCell = relocate(state, 0, 9); // row 2, range 2
+  assert.equal(firingHand(state, usCell, deCell).missRange, 2);
+  cellAt(state, usCell).terrain = 'hill';
+  assert.equal(firingHand(state, usCell, deCell).missRange, 1, 'a single range card from high ground');
+  cellAt(state, usCell).terrain = null;
+  cellAt(state, deCell).terrain = 'mountain';
+  assert.equal(firingHand(state, usCell, deCell).missRange, 4, '2 for range + 2 for the target on high ground');
+});
+
+test('terrain cards never move inside a quadrant', () => {
+  const state = setup();
+  const quadrant = 12;
+  const cells = quadrantCells(state, quadrant);
+  cellAt(state, cells[0]).terrain = 'meadow';
+  startMove(state, quadrant);
+  const swapped = [cells[1], cells[0], cells[2], cells[3]];
+  assert.throws(() => applyMove(state, swapped), /terreno/);
+  applyMove(state, cells);
+});
+
+test('the AI places its terrain cards on its own half', () => {
+  const state = createBoard({ seed: 9 });
+  setSquad(state, 'us', ['sherman']);
+  setSquad(state, 'de', ['panzer4']);
+  drawTerrain(state, 'de');
+  placeAiTerrain(state);
+  assert.equal(state.terrainHands.de.length, 0);
+  const placed = state.cells.filter(cell => cell.terrain);
+  assert.equal(placed.length, 2);
+  assert.ok(placed.every(cell => cell.row >= 1 && cell.row <= state.rows / 2 - 1));
 });
 
 test('the roster matches the 9 cards per army of the rulebook', () => {

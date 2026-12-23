@@ -10,6 +10,34 @@ export type UnitKind = 'infantry' | 'light' | 'medium' | 'heavy';
 export type UnitSpecial = 'stug' | 'openTurret';
 export type FiringCard = 'hit' | 'missRange' | 'missArmor';
 export type WinReason = 'squad' | 'supply';
+export type TerrainKind = 'meadow' | 'hill' | 'lake' | 'mountain';
+
+export interface TerrainSpec {
+  id: TerrainKind;
+  passable: boolean;
+  highGround: boolean;
+}
+
+// Advanced terrain cards from the rulebook: flat/high ground and passable/impassable.
+export const TERRAIN_SPECS: Record<TerrainKind, TerrainSpec> = {
+  meadow: { id: 'meadow', passable: true, highGround: false },
+  hill: { id: 'hill', passable: true, highGround: true },
+  lake: { id: 'lake', passable: false, highGround: false },
+  mountain: { id: 'mountain', passable: false, highGround: true },
+};
+
+// Digital terrain deck: the rulebook has 2 Meadow/Hill and 2 Lake/Mountain double-sided
+// cards; drawing from an 8-card deck keeps both armies stocked and adds variety.
+export const TERRAIN_DECK: readonly TerrainKind[] = [
+  'meadow',
+  'meadow',
+  'hill',
+  'hill',
+  'lake',
+  'lake',
+  'mountain',
+  'mountain',
+];
 
 export type UnitId =
   | 'bazooka'
@@ -105,6 +133,7 @@ export interface BoardCell {
   col: number;
   owner: Army;
   unit: BoardUnit | null;
+  terrain: TerrainKind | null;
   /** A search already came up empty here; cleared when the card contents change. */
   searched: boolean;
 }
@@ -158,6 +187,9 @@ export interface BoardState {
   log: BoardLogEntry[];
   shots: number;
   hits: number;
+  terrainDeck: TerrainKind[];
+  terrainHands: Record<Army, TerrainKind[]>;
+  terrainDrawn: Record<Army, boolean>;
 }
 
 export interface FiringHand {
@@ -203,6 +235,7 @@ export function createBoard(options: { seed?: number; scenario?: ScenarioId } = 
         col,
         owner: row < scenario.rows / 2 ? 'de' : 'us',
         unit: null,
+        terrain: null,
         searched: false,
       });
     }
@@ -226,6 +259,9 @@ export function createBoard(options: { seed?: number; scenario?: ScenarioId } = 
     log: [],
     shots: 0,
     hits: 0,
+    terrainDeck: [...TERRAIN_DECK],
+    terrainHands: { us: [], de: [] },
+    terrainDrawn: { us: false, de: false },
   };
 }
 
@@ -371,6 +407,67 @@ export function deploySquad(state: BoardState, army: Army, placements: readonly 
   }
 }
 
+/** Draws this army's two terrain cards once, from the shared terrain deck. */
+export function drawTerrain(state: BoardState, army: Army): TerrainKind[] {
+  if (state.terrainDrawn[army]) return state.terrainHands[army];
+  state.terrainDrawn[army] = true;
+  const hand: TerrainKind[] = [];
+  for (let i = 0; i < 2; i += 1) {
+    if (state.terrainDeck.length === 0) break;
+    const index = Math.floor(rand(state) * state.terrainDeck.length);
+    const [card] = state.terrainDeck.splice(index, 1);
+    if (card) hand.push(card);
+  }
+  state.terrainHands[army] = hand;
+  return hand;
+}
+
+/** Replaces a forest card outside the deployment rows with a drawn terrain card. */
+export function placeTerrain(state: BoardState, army: Army, cardIndex: number, cellIndex: number): void {
+  if (state.phase === 'playing' || state.phase === 'over') throw new Error('Terreno già schierato');
+  const card = state.terrainHands[army][cardIndex];
+  if (!card) throw new Error('Carta terreno non disponibile');
+  const cell = cellAt(state, cellIndex);
+  if (cell.row === deploymentRow(state, army) || cell.row === deploymentRow(state, otherArmy(army))) {
+    throw new Error('Il terreno non va nelle righe di schieramento');
+  }
+  if (cell.terrain) throw new Error('Cella già occupata da terreno');
+  if (cell.unit) throw new Error('Cella occupata da un unità');
+  cell.terrain = card;
+  state.terrainHands[army].splice(cardIndex, 1);
+}
+
+export function terrainAt(state: BoardState, index: number): TerrainKind | null {
+  return cellAt(state, index).terrain;
+}
+
+export function isHighGround(cell: BoardCell): boolean {
+  return cell.terrain !== null && TERRAIN_SPECS[cell.terrain].highGround;
+}
+
+/**
+ * Straight-line line of sight between two cards: high ground in between blocks it.
+ * Range is at most 2 here; the midpoint is sampled and both cells it may cross are
+ * checked (a line on a cell border is treated conservatively).
+ */
+export function hasLineOfSight(state: BoardState, fromIndex: number, toIndex: number): boolean {
+  const from = cellAt(state, fromIndex);
+  const to = cellAt(state, toIndex);
+  const midRow = (from.row + to.row) / 2;
+  const midCol = (from.col + to.col) / 2;
+  const rows = new Set([Math.floor(midRow), Math.ceil(midRow)]);
+  const cols = new Set([Math.floor(midCol), Math.ceil(midCol)]);
+  for (const row of rows) {
+    for (const col of cols) {
+      if (row === from.row && col === from.col) continue;
+      if (row === to.row && col === to.col) continue;
+      if (row < 0 || col < 0 || row >= state.rows || col >= state.cols) continue;
+      if (isHighGround(cellAt(state, row * state.cols + col))) return false;
+    }
+  }
+  return true;
+}
+
 export function availableActions(state: BoardState, army: Army): BoardActions {
   const actions: BoardActions = { moveQuadrants: [], exploreQuadrants: [], searchTargets: [] };
   if (state.phase !== 'playing' || state.turn !== army || state.pending) return actions;
@@ -395,7 +492,7 @@ function hasControlledOrigin(state: BoardState, target: BoardCell, army: Army): 
     const controlled = origin.owner === army || origin.unit?.army === army;
     if (!controlled) continue;
     const range = rangeBetween(origin, target);
-    if (range >= 1 && range <= 2) return true;
+    if (range >= 1 && range <= 2 && hasLineOfSight(state, origin.index, target.index)) return true;
   }
   return false;
 }
@@ -477,6 +574,8 @@ export function applyMove(state: BoardState, assignment: readonly number[]): voi
     const unit = cellAt(state, cellIndex).unit;
     const source = assignment[slot];
     if (source === undefined) throw new Error('Movimento: assegnazione incompleta');
+    if (cellAt(state, cellIndex).terrain && source !== cellIndex) throw new Error('Le carte terreno non si muovono');
+    if (cellAt(state, source).terrain && source !== cellIndex) throw new Error('Le carte terreno non si muovono');
     if (unit?.blocked && source !== cellIndex) throw new Error('Un carro pesante bloccato non può muoversi');
     const sourceUnit = cellAt(state, source).unit;
     if (sourceUnit?.blocked && source !== cellIndex) throw new Error('Un carro pesante bloccato non può essere spostato');
@@ -538,8 +637,13 @@ export function firingHand(state: BoardState, attackerIndex: number, targetIndex
   const attackerSpec = UNIT_SPECS[attacker.spec];
   const targetSpec = UNIT_SPECS[target.spec];
   const range = rangeBetween(attackerCell, targetCell);
-  let missRange = Math.max(0, range - correctionFor(attacker, targetCell));
-  if (targetSpec.special === 'stug' && range === 2) missRange += 1;
+  let baseRange = range;
+  const attackerHigh = isHighGround(attackerCell);
+  const targetHigh = isHighGround(targetCell);
+  if (attackerHigh && !targetHigh) baseRange = 1;
+  else if (!attackerHigh && targetHigh) baseRange += 2;
+  if (targetSpec.special === 'stug' && range === 2) baseRange += 1;
+  const missRange = Math.max(0, baseRange - correctionFor(attacker, targetCell));
   const missArmor = targetSpec.armor;
   const hit = attackerSpec.firepower;
   return { missRange, missArmor, hit, total: missRange + missArmor + hit };
@@ -574,6 +678,7 @@ export function canFireAt(state: BoardState, attackerIndex: number, targetIndex:
   if (!attacker || !target || attacker.army === target.army) return false;
   const range = rangeBetween(attackerCell, targetCell);
   if (range < 1 || range > 2) return false;
+  if (!hasLineOfSight(state, attackerIndex, targetIndex)) return false;
   return !(UNIT_SPECS[target.spec].armor > UNIT_SPECS[attacker.spec].firepower && range > 1);
 }
 

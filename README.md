@@ -40,10 +40,11 @@ Dal menu iniziale **Gioca con le regole originali** apre **Battaglia nel bosco**
   - **Movimento** in un quadrato 2×2 che controlli completamente: riorganizzi le carte e nascondi di nuovo le tue unità.
   - **Esplorazione** di un quadrato conteso: scopri le carte nemiche; se non ci sono unità nemiche conquisti il quadrato e puoi riorganizzarlo subito.
   - **Cerca bersaglio**: scopri una carta nemica entro gittata 2 da una tua carta; se contiene un'unità puoi spararle.
-- **Tiro**: la mano si compone di 1 carta "mancato (gittata)" per esagono di distanza, 1 "mancato (corazza)" per punto corazza del bersaglio e 1 "colpo" per punto potenza di fuoco. Il difensore pesca una carta a caso: se è un colpo, l'unità è distrutta.
+- **Tiro**: la mano si compone di 1 carta "mancato (gittata)" per esagono di distanza, 1 "mancato (corazza)" per punto corazza del bersaglio e 1 "colpo" per punto potenza di fuoco. Il difensore pesca una carta a caso: se è un colpo, l'unità è distrutta; il diario mostra la carta pescata.
+- **Terreno**: ogni armata pesca 2 carte dal mazzo del terreno (prato, collina, lago, montagna) e le schiera fuori dalle righe di schieramento. Prato e collina sono calpestabili, lago e montagna no; le alture bloccano la linea di vista e applicano i bonus di tiro del regolamento (1 sola carta miss gittata sparando dall'alto, +2 attaccando un'unità in altura).
 - **Vittoria**: distruggi tutte le unità nemiche oppure controlla l'intera riga di schieramento avversaria con almeno una tua unità presente.
 - Regole avanzate incluse: correzione del tiro sugli attacchi consecutivi, corazza superiore (contro bersagli con corazza maggiore della tua potenza si spara solo a gittata 1), classi leggero/medio/pesante (un pesante non si muove il turno dopo aver sparato), profilo basso dello StuG III.
-- **Adattamenti digitali dichiarati**: i valori delle carte (corazza 0-3, potenza 1-3, punti) sono bilanciati per questa variante perché il regolamento descrive le regole ma non stampa i valori; scenario Skirmish 6×4; avversario AI; pareggio al 60° round se la battaglia non si sblocca. Regole avanzate non incluse: terreno (colline, laghi, montagne), linea di vista e bonus di altura, attacchi di fianco e alle spalle, imboscate, torretta aperta.
+- **Adattamenti digitali dichiarati**: i valori delle carte (corazza 0-3, potenza 1-3, punti) sono bilanciati per questa variante perché il regolamento descrive le regole ma non stampa i valori; scenario Skirmish 6×4; avversario AI; pareggio al 60° round se la battaglia non si sblocca. Il terreno mantiene il controllo dell'area sottostante e non applica le regole di entrata/uscita delle unità dalle carte terreno. Non incluse: attacchi di fianco e alle spalle, imboscate, torretta aperta.
 - Il pulsante **Regole** dentro la battaglia riapre in ogni momento il riepilogo delle regole della variante (azioni, tiro, vittoria, adattamenti).
 
 ## Avvio e comandi
@@ -54,7 +55,7 @@ Requisiti: Node ≥ 22.18 e npm. Per il test browser serve Microsoft Edge instal
 npm install
 npm run dev          # build + server statico su http://127.0.0.1:4173
 npm run build        # verifica kit, tsc, copia statici in dist/, controllo sintassi e budget
-npm test             # build + 61 test unitari (simulazione, variante a carte, salvataggi, impostazioni, ambientazioni e server statico)
+npm test             # build + 67 test unitari (simulazione, variante a carte, salvataggi, impostazioni, ambientazioni e server statico)
 npm run test:browser # build + test end-to-end Edge headless con screenshot in artifacts/
 npm run test:live    # verifica il deploy pubblico https://panzer.giacomel.info/ con Edge headless
 npm run check:types  # solo tsc --noEmit
