@@ -142,6 +142,21 @@ export interface BoardCell {
   searched: boolean;
 }
 
+/** Last shot of the game, used by the flank and rear attack bonuses. */
+export interface LastShot {
+  army: Army;
+  turnIndex: number;
+  attackerUid: number;
+  attackerCell: number;
+  targetUid: number;
+  targetCell: number;
+}
+
+export interface BoardVariants {
+  /** Ambushes variant: exploring into enemy units reveals your own units too. */
+  ambush: boolean;
+}
+
 export type BoardPending =
   | { kind: 'move'; army: Army; quadrant: number; afterExplore: boolean }
   | { kind: 'fire'; army: Army; targetIndex: number };
@@ -169,6 +184,7 @@ export type BoardLogEntry =
     }
   | { kind: 'destroyed'; army: Army; unit: UnitId }
   | { kind: 'pass'; army: Army }
+  | { kind: 'ambush'; army: Army }
   | { kind: 'draw' }
   | { kind: 'victory'; army: Army; reason: WinReason };
 
@@ -194,6 +210,9 @@ export interface BoardState {
   terrainDeck: TerrainKind[];
   terrainHands: Record<Army, TerrainKind[]>;
   terrainDrawn: Record<Army, boolean>;
+  turnCount: number;
+  lastShot: LastShot | null;
+  variants: BoardVariants;
 }
 
 export interface FiringHand {
@@ -274,6 +293,9 @@ export function createBoard(options: { seed?: number; scenario?: ScenarioId } = 
     terrainDeck: [...TERRAIN_DECK],
     terrainHands: { us: [], de: [] },
     terrainDrawn: { us: false, de: false },
+    turnCount: 0,
+    lastShot: null,
+    variants: { ambush: false },
   };
 }
 
@@ -453,6 +475,10 @@ export function terrainAt(state: BoardState, index: number): TerrainKind | null 
   return cellAt(state, index).terrain;
 }
 
+export function setAmbush(state: BoardState, enabled: boolean): void {
+  state.variants.ambush = enabled;
+}
+
 export function isHighGround(cell: BoardCell): boolean {
   return cell.terrain !== null && TERRAIN_SPECS[cell.terrain].highGround;
 }
@@ -554,6 +580,17 @@ export function exploreQuadrant(state: BoardState, quadrant: number): void {
     state.log.push({ kind: 'exploreFound', army, unit: cell.unit.spec, enemy: cell.unit.army, row: cell.row, col: cell.col });
   }
   if (found) {
+    if (state.variants.ambush) {
+      let revealed = false;
+      for (const index of indices) {
+        const cell = cellAt(state, index);
+        if (cell.unit?.army === army && !cell.unit.revealed) {
+          cell.unit.revealed = true;
+          revealed = true;
+        }
+      }
+      if (revealed) state.log.push({ kind: 'ambush', army });
+    }
     endTurn(state);
     return;
   }
@@ -671,8 +708,31 @@ export function firingHand(state: BoardState, attackerIndex: number, targetIndex
   if (targetSpec.special === 'openTurret' && range === 1 && attackerHigh && !targetHigh) {
     missArmor = Math.max(0, missArmor - 1);
   }
+  missArmor = Math.max(0, missArmor - attackBonus(state, attackerCell, targetCell));
   const hit = attackerSpec.firepower;
   return { missRange, missArmor, hit, total: missRange + missArmor + hit };
+}
+
+function collinearBetween(a: BoardCell, middle: BoardCell, b: BoardCell): boolean {
+  const collinear = (b.row - a.row) * (middle.col - a.col) === (b.col - a.col) * (middle.row - a.row);
+  const within =
+    middle.row >= Math.min(a.row, b.row) &&
+    middle.row <= Math.max(a.row, b.row) &&
+    middle.col >= Math.min(a.col, b.col) &&
+    middle.col <= Math.max(a.col, b.col);
+  return collinear && within && middle.index !== a.index && middle.index !== b.index;
+}
+
+/** Flank attack (-1 armour miss) or rear attack (-2) from the enemy's previous shot. */
+export function attackBonus(state: BoardState, attackerCell: BoardCell, targetCell: BoardCell): number {
+  const shot = state.lastShot;
+  if (!shot) return 0;
+  if (shot.turnIndex !== state.turnCount - 1) return 0;
+  if (shot.army === attackerCell.unit?.army) return 0;
+  if (shot.attackerUid !== targetCell.unit?.uid) return 0;
+  const friendly = cellAt(state, shot.targetCell);
+  if (rangeBetween(attackerCell, friendly) <= 1) return 0;
+  return collinearBetween(attackerCell, targetCell, friendly) ? 2 : 1;
 }
 
 export function hitChance(hand: FiringHand): number {
@@ -740,6 +800,14 @@ export function fireAt(state: BoardState, attackerIndex: number): void {
   attacker.lastFireRound = state.round;
   if (attackerSpec.kind === 'heavy') attacker.blocked = true;
   state.shots += 1;
+  state.lastShot = {
+    army,
+    turnIndex: state.turnCount,
+    attackerUid: attacker.uid,
+    attackerCell: attackerIndex,
+    targetUid: target.uid,
+    targetCell: targetCell.index,
+  };
   state.log.push({
     kind: 'fire',
     army,
@@ -767,6 +835,7 @@ function endTurn(state: BoardState): void {
   }
   state.pending = null;
   state.turn = otherArmy(army);
+  state.turnCount += 1;
   if (state.turn === 'us') state.round += 1;
   checkVictory(state);
   if (state.phase === 'playing' && state.round > ROUND_LIMIT) {

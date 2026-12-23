@@ -29,6 +29,7 @@ import {
   searchCell,
   setSquad,
   squadPoints,
+  setAmbush,
   startMove,
   type Army,
   type BoardLogEntry,
@@ -635,6 +636,13 @@ export class BoardController {
       if (state.scenario === id) chip.classList.add('is-selected');
       scenarioRow.append(chip);
     }
+    const ambushChip = this.button(this.t(state.variants.ambush ? 'boardAmbushOn' : 'boardAmbushOff'), () => {
+      setAmbush(state, !state.variants.ambush);
+      this.render();
+    });
+    ambushChip.classList.add('sp-board-chip');
+    if (state.variants.ambush) ambushChip.classList.add('is-selected');
+    scenarioRow.append(ambushChip);
     container.append(scenarioRow);
     container.append(
       this.note(this.t('boardSquadHint', { points: scenario.points, max: scenario.maxUnits })),
@@ -883,6 +891,8 @@ export class BoardController {
         return this.t('boardLogDestroyed', { unit: UNIT_SPECS[entry.unit].name });
       case 'pass':
         return this.t('boardLogPass', { army: this.armyName(entry.army) });
+      case 'ambush':
+        return this.t('boardLogAmbush', { army: this.armyName(entry.army) });
       case 'draw':
         return this.t('boardLogDraw');
       case 'victory':

@@ -24,6 +24,7 @@ import {
   quadrantCount,
   quadrantsContaining,
   searchCell,
+  setAmbush,
   setSquad,
   squadPoints,
   startMove,
@@ -483,6 +484,84 @@ test('StuG III keeps its firing angle after a shot', () => {
   assert.equal(canFireAt(state, stugCell, previous), true, 'same card is always allowed');
   assert.equal(canFireAt(state, stugCell, far), false, 'a card far from the previous target is blocked');
   assert.equal(canFireAt(state, stugCell, near), true, 'a card adjacent to the previous target is allowed');
+});
+
+test('flank attack removes one armour miss card', () => {
+  const state = setup({ us: ['sherman', 'stuart'], de: ['panzer4'] }, 14);
+  const deCell = relocate(state, 0, 9); // row 2, col 1
+  const friendly = relocate(state, 20, 13); // row 3, col 1 (adjacent to the German)
+  const attacker = relocate(state, 21, 19); // row 4, col 3: not adjacent to friendly
+  const plain = firingHand(state, attacker, deCell);
+  const deUnit = cellAt(state, deCell).unit;
+  const friendlyUnit = cellAt(state, friendly).unit;
+  assert.ok(deUnit && friendlyUnit);
+  state.turnCount = 5;
+  state.lastShot = {
+    army: 'de',
+    turnIndex: 4,
+    attackerUid: deUnit.uid,
+    attackerCell: deCell,
+    targetUid: friendlyUnit.uid,
+    targetCell: friendly,
+  };
+  const flank = firingHand(state, attacker, deCell);
+  assert.equal(plain.missArmor - flank.missArmor, 1);
+});
+
+test('rear attack removes two armour miss cards', () => {
+  const state = setup({ us: ['sherman', 'stuart'], de: ['panzer4'] }, 15);
+  const deCell = relocate(state, 0, 9); // row 2, col 1
+  const friendly = relocate(state, 20, 13); // row 3, col 1
+  const attacker = relocate(state, 21, 5); // row 1, col 1: aligned, German in between
+  const plain = firingHand(state, attacker, deCell);
+  const deUnit = cellAt(state, deCell).unit;
+  const friendlyUnit = cellAt(state, friendly).unit;
+  assert.ok(deUnit && friendlyUnit);
+  state.turnCount = 5;
+  state.lastShot = {
+    army: 'de',
+    turnIndex: 4,
+    attackerUid: deUnit.uid,
+    attackerCell: deCell,
+    targetUid: friendlyUnit.uid,
+    targetCell: friendly,
+  };
+  const rear = firingHand(state, attacker, deCell);
+  assert.equal(plain.missArmor - rear.missArmor, 2);
+});
+
+test('ambushes reveal your own units when exploration finds the enemy', () => {
+  const placeInQuadrant = (state, quadrant) => {
+    const cells = quadrantCells(state, quadrant);
+    const deCell = cells.find(index => cellAt(state, index).owner === 'de' && !cellAt(state, index).unit);
+    const usCell = cells.find(index => cellAt(state, index).owner === 'us' && !cellAt(state, index).unit);
+    assert.ok(deCell !== undefined && usCell !== undefined);
+    const deUnit = state.squads.de[0];
+    const usUnit = state.squads.us[0];
+    assert.ok(deUnit && usUnit);
+    for (const [unit, to] of [
+      [deUnit, deCell],
+      [usUnit, usCell],
+    ]) {
+      const from = state.cells.find(cell => cell.unit === unit);
+      if (from) from.unit = null;
+      cellAt(state, to).unit = unit;
+    }
+    return { deUnit, usUnit };
+  };
+
+  const state = setup();
+  setAmbush(state, true);
+  const ambushed = placeInQuadrant(state, 6);
+  exploreQuadrant(state, 6);
+  assert.equal(ambushed.deUnit.revealed, true);
+  assert.equal(ambushed.usUnit.revealed, true, 'ambush reveals the explorer units too');
+  assert.ok(state.log.some(entry => entry.kind === 'ambush'));
+
+  const control = setup();
+  const plain = placeInQuadrant(control, 6);
+  exploreQuadrant(control, 6);
+  assert.equal(plain.usUnit.revealed, false, 'without the variant only the enemy unit is revealed');
 });
 
 test('the roster matches the 9 cards per army of the rulebook', () => {

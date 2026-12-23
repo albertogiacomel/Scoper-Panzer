@@ -56,7 +56,7 @@ Requisiti: Node ≥ 22.18 e npm. Per il test browser serve Microsoft Edge instal
 npm install
 npm run dev          # build + server statico su http://127.0.0.1:4173
 npm run build        # verifica kit, tsc, copia statici in dist/, controllo sintassi e budget
-npm test             # build + 71 test unitari (simulazione, variante a carte, salvataggi, impostazioni, ambientazioni e server statico)
+npm test             # build + 74 test unitari (simulazione, variante a carte, salvataggi, impostazioni, ambientazioni e server statico)
 npm run test:browser # build + test end-to-end Edge headless con screenshot in artifacts/
 npm run test:live    # verifica il deploy pubblico https://panzer.giacomel.info/ con Edge headless
 npm run check:types  # solo tsc --noEmit
