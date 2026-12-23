@@ -323,7 +323,13 @@ try {
   await page.locator('#board-actions .ag-button--primary').click(); // Conferma movimento
   await page.waitForTimeout(150);
   const afterMove = await boardSnapshot();
-  assert(afterMove.pending === null && afterMove.turn === 'de', `movement should end the American turn (${afterMove.turn}/${afterMove.pending})`);
+  assert(afterMove.pending === null || afterMove.pending === 'light', `movement should end the turn or offer a light attack (${afterMove.pending})`);
+  if (afterMove.pending === 'light') {
+    await page.getByRole('button', { name: 'Non sparare', exact: true }).click();
+    await page.waitForTimeout(150);
+  }
+  const afterMoveTurn = await boardSnapshot();
+  assert(afterMoveTurn.turn === 'de', `movement should hand the turn to the AI (${afterMoveTurn.turn})`);
   const afterMoveAi = await waitBoard(state => state.phase === 'playing' && state.turn === 'us', 10000, 'AI answer after movement');
   assert(afterMoveAi.logLength > moveBefore.logLength, 'movement and the AI answer should be logged');
   const aiFeedback = await page.evaluate(() => ({

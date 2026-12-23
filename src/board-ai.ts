@@ -12,12 +12,15 @@ import {
   fireAt,
   firingHand,
   hitChance,
+  lightSearch,
+  lightTargets,
   otherArmy,
   passTurn,
   placeTerrain,
   quadrantCells,
   rangeBetween,
   searchCell,
+  skipLight,
   startMove,
   type Army,
   type BoardPending,
@@ -171,12 +174,37 @@ export function placeAiTerrain(state: BoardState): void {
   }
 }
 
+/** Resolves the optional light-tank attack after a movement. */
+function resolveAiLight(state: BoardState): void {
+  const pending = state.pending;
+  if (!pending || pending.kind !== 'light') return;
+  const targets = lightTargets(state, pending.lightIndex);
+  if (targets.length === 0) {
+    skipLight(state);
+    return;
+  }
+  const target = chooseSearch(state, pending.army, targets);
+  lightSearch(state, target);
+  const after = state.pending;
+  if (after && after.kind === 'fire') {
+    const attacker = after.requiredAttacker ?? pending.lightIndex;
+    if (canFireAt(state, attacker, target)) fireAt(state, attacker);
+    else declineFire(state);
+  }
+}
+
 /** Plays exactly one action for the army whose turn it is. */
 export function runAiTurn(state: BoardState): void {
-  if (state.phase !== 'playing' || state.pending) return;
+  if (state.phase !== 'playing') return;
+  const pendingNow = (): BoardPending | null => state.pending;
+  const pending = pendingNow();
+  if (pending?.kind === 'light') {
+    resolveAiLight(state);
+    return;
+  }
+  if (pending) return;
   const army = state.turn;
   const enemy = otherArmy(army);
-  const pendingNow = (): BoardPending | null => state.pending;
   const actions = availableActions(state, army);
 
   // 1. Fire at units the opponent has already revealed.
@@ -227,8 +255,11 @@ export function runAiTurn(state: BoardState): void {
   if (actions.exploreQuadrants.length > 0) {
     const quadrant = chooseExplore(state, army, actions.exploreQuadrants);
     exploreQuadrant(state, quadrant);
-    const pending = pendingNow();
-    if (pending && pending.kind === 'move') applyMove(state, advanceAssignment(state, quadrant, army));
+    const afterExplore = pendingNow();
+    if (afterExplore && afterExplore.kind === 'move') {
+      applyMove(state, advanceAssignment(state, quadrant, army));
+      resolveAiLight(state);
+    }
     return;
   }
 
@@ -242,6 +273,7 @@ export function runAiTurn(state: BoardState): void {
       if (!identity) {
         startMove(state, quadrant);
         applyMove(state, assignment);
+        resolveAiLight(state);
         return;
       }
     }

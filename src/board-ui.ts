@@ -20,6 +20,8 @@ import {
   firingHand,
   hitChance,
   isPassable,
+  lightSearch,
+  lightTargets,
   passTurn,
   placeTerrain,
   quadrantAt,
@@ -28,6 +30,7 @@ import {
   rosterCount,
   searchCell,
   setSquad,
+  skipLight,
   squadPoints,
   setAmbush,
   startMove,
@@ -276,6 +279,10 @@ export class BoardController {
   private attackersFor(targetIndex: number): number[] {
     const state = this.state;
     if (!state) return [];
+    const pending = state.pending;
+    if (pending?.kind === 'fire' && pending.requiredAttacker !== undefined) {
+      return canFireAt(state, pending.requiredAttacker, targetIndex) ? [pending.requiredAttacker] : [];
+    }
     const attackers: number[] = [];
     for (const cell of state.cells) {
       if (cell.unit?.army !== PLAYER) continue;
@@ -304,7 +311,10 @@ export class BoardController {
     }
     if (state.phase !== 'playing' || state.turn !== PLAYER) return active;
     const pending = state.pending;
-    if (pending?.kind === 'move') {
+    if (pending?.kind === 'light') {
+      active.add(pending.lightIndex);
+      for (const index of lightTargets(state, pending.lightIndex)) active.add(index);
+    } else if (pending?.kind === 'move') {
       for (const index of quadrantCells(state, pending.quadrant)) active.add(index);
     } else if (pending?.kind === 'fire') {
       active.add(pending.targetIndex);
@@ -540,6 +550,18 @@ export class BoardController {
       return;
     }
     const pending = state.pending;
+    if (pending?.kind === 'light') {
+      container.append(
+        this.note(this.t('boardLightHint')),
+        this.button(this.t('boardSkipFire'), () => {
+          const current = this.state;
+          if (!current) return;
+          skipLight(current);
+          this.afterAction();
+        }),
+      );
+      return;
+    }
     if (pending?.kind === 'move') {
       container.append(this.note(pending.afterExplore ? this.t('boardMoveAfterExplore') : this.t('boardMoveHint')));
       const indices = quadrantCells(state, pending.quadrant);
@@ -968,6 +990,14 @@ export class BoardController {
     }
     if (state.phase !== 'playing' || state.turn !== PLAYER) return;
     const pending = state.pending;
+    if (pending?.kind === 'light') {
+      if (!lightTargets(state, pending.lightIndex).includes(index)) return;
+      lightSearch(state, index);
+      this.attackerIndex = state.pending?.kind === 'fire' ? (state.pending.requiredAttacker ?? null) : null;
+      this.sound('select');
+      this.afterAction();
+      return;
+    }
     if (pending?.kind === 'move') {
       this.swapQuadrantCell(index, pending.quadrant);
       return;

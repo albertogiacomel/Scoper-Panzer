@@ -17,6 +17,7 @@ import {
   fireAt,
   firingHand,
   hasLineOfSight,
+  lightSearch,
   passTurn,
   placeTerrain,
   quadrantCells,
@@ -562,6 +563,23 @@ test('ambushes reveal your own units when exploration finds the enemy', () => {
   const plain = placeInQuadrant(control, 6);
   exploreQuadrant(control, 6);
   assert.equal(plain.usUnit.revealed, false, 'without the variant only the enemy unit is revealed');
+});
+
+test('light tanks can search and fire after moving', () => {
+  const state = setup({ us: ['hellcat', 'sherman'], de: ['panzer4'] }, 21);
+  const deCell = relocate(state, 0, 8); // row 2, col 0
+  const destination = 16; // row 4, col 0: range 2 from the German
+  startMove(state, 12);
+  applyMove(state, [20, 17, destination, 21]); // Hellcat from 20 to 16
+  assert.equal(cellAt(state, destination).unit?.spec, 'hellcat');
+  assert.equal(state.pending?.kind, 'light', 'a light tank with targets may attack after moving');
+  lightSearch(state, deCell);
+  assert.equal(state.pending?.kind, 'fire');
+  assert.equal(state.pending.requiredAttacker, destination);
+  const sherman = relocate(state, 21, 17);
+  assert.throws(() => fireAt(state, sherman), /carro leggero/);
+  fireAt(state, destination);
+  assert.equal(state.turn, 'de');
 });
 
 test('the roster matches the 9 cards per army of the rulebook', () => {

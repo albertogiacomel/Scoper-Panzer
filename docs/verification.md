@@ -8,22 +8,22 @@ Comando: `npm run build` (equivale a `node scripts/build.js`).
 
 ```
 PASS videogames-kit 0.3.0: 17 files verified (66682 bytes), source 5b7b3285fe33
-Build verified: 36 static files, 479157 bytes (15 app files), budget 600000 bytes
-  dist entrypoint: dist/index.html · sha256 cc11c695fcaab81b
+Build verified: 36 static files, 484321 bytes (15 app files), budget 600000 bytes
+  dist entrypoint: dist/index.html · sha256 745dd56ca8f81ccd
 ```
 
 - Il manifest vendorizzato (`vendor/videogames-kit/manifest.json`) corrisponde al commit `5b7b3285fe33108cfac38b8229b72ac12cba9f21` con `dirty: false`; ogni build esegue `node scripts/vendor-kit.js --check` e fallisce su hash, versione o file non gestiti.
 - `tsc -p tsconfig.json` in modalità strict con `noUncheckedIndexedAccess`, `NodeNext`, output `dist/js/`; ogni file `.js` di `dist/` passa `node --check`.
-- Budget statico: 479.157 byte su 600.000 (79,9%). `index.html` non carica risorse http(s) esterne; il controllo fallisce in caso contrario.
+- Budget statico: 484.321 byte su 600.000 (80,7%). `index.html` non carica risorse http(s) esterne; il controllo fallisce in caso contrario.
 - Ottimizzazione: `build.js` legge i file e verifica `node --check` in parallelo (pool limitato a 8 worker) invece che in sequenza; l'output è identico (stesso conteggio byte e sha256).
 - Texture dinamiche: il terreno è generato in tempo reale al primo uso e cachato per ambientazione/variante/tema (tile offscreen 512×512 con rumore fBm multi-ottava, landmark wrapped e dettagli, poi tiling con `drawImage`, più veloce di `createPattern` secondo le best practice raccolte); un sottile strato animato (motes) viene disegnato per frame. Benchmark E2E: ~0,48 ms/frame di render su 120 frame e ~3,1 ms per la generazione una tantum del tile.
 - Nessun file del kit è stato modificato: il limite `colorblind` dello `SettingsStore` del kit è risolto lato consumer in `src/settings.ts` (vedi punto 4).
 
 ## 2. Test unitari
 
-Comando: `npm test` (`node scripts/build.js && node --test tests`). Esito: **74/74 pass**.
+Comando: `npm test` (`node scripts/build.js && node --test tests`). Esito: **75/75 pass**.
 
-- `tests/board.test.mjs` (34 test): campo 6×4 con metà righe per armata, quadrati 2×2 sovrapposti (15 su 6×4, con `quadrantAt`/`quadrantsContaining`), validazione squadriglia (mazzo, punti, tetto unità), `autoSquad` sempre legale, schieramento e avvio del turno americano, movimento con riordino/occultamento e rifiuto dei quadrati non controllati, blocco dei carri pesanti dopo il tiro, conquista in esplorazione con movimento opzionale, esplorazione che rivela un'unità nascosta, ricerca a vuoto che chiude il turno e ricerca che apre il tiro, composizione della mano (gittata+corazza+potenza), corazza superiore solo a gittata 1, profilo basso StuG, correzione del tiro consecutivo, risoluzione del colpo, vittoria per squadriglia distrutta e per linea di rifornimento tagliata, AI contro AI che termina entro il limite di round e replica identica per seed, mazzo di 18 carte coerente col regolamento, pesca del terreno una volta per armata, piazzamento del terreno fuori dalle righe di schieramento, alture che bloccano linea di vista e tiro, modificatori della mano da altura, terreno non calpestabile fisso nel movimento, unità che entrano nel terreno calpestabile restando rivelate e ne escono nascondendosi, piazzamento del terreno da parte dell'AI, i tre scenari costruiti e giocati fino alla fine (con riga centrale 3/3 nel Great Battle), torretta aperta penalizzata dalla collina a gittata 1, angolo di tiro ridotto dello StuG III, attacco di fianco (−1 miss corazza), attacco di retro (−2), variante imboscate che rivela anche le proprie unità.
+- `tests/board.test.mjs` (35 test): campo 6×4 con metà righe per armata, quadrati 2×2 sovrapposti (15 su 6×4, con `quadrantAt`/`quadrantsContaining`), validazione squadriglia (mazzo, punti, tetto unità), `autoSquad` sempre legale, schieramento e avvio del turno americano, movimento con riordino/occultamento e rifiuto dei quadrati non controllati, blocco dei carri pesanti dopo il tiro, conquista in esplorazione con movimento opzionale, esplorazione che rivela un'unità nascosta, ricerca a vuoto che chiude il turno e ricerca che apre il tiro, composizione della mano (gittata+corazza+potenza), corazza superiore solo a gittata 1, profilo basso StuG, correzione del tiro consecutivo, risoluzione del colpo, vittoria per squadriglia distrutta e per linea di rifornimento tagliata, AI contro AI che termina entro il limite di round e replica identica per seed, mazzo di 18 carte coerente col regolamento, pesca del terreno una volta per armata, piazzamento del terreno fuori dalle righe di schieramento, alture che bloccano linea di vista e tiro, modificatori della mano da altura, terreno non calpestabile fisso nel movimento, unità che entrano nel terreno calpestabile restando rivelate e ne escono nascondendosi, piazzamento del terreno da parte dell'AI, i tre scenari costruiti e giocati fino alla fine (con riga centrale 3/3 nel Great Battle), torretta aperta penalizzata dalla collina a gittata 1, angolo di tiro ridotto dello StuG III, attacco di fianco (−1 miss corazza), attacco di retro (−2), variante imboscate che rivela anche le proprie unità, carro leggero che dopo il movimento cerca e spara (con il vincolo che spari solo lui).
 
 - `tests/environment.test.mjs` (7 test): 6 ambientazioni con id unici e palette complete (chiara e scura), ciclo per ondata (`deserto → montagna → mare → bosco → città → orbita` e ritorno), fallback su ondata non valida, scelta della superficie per tema, hash deterministico con seed, in `[0, 1)` e ben distribuito, value noise tileable e in range, fBm deterministico, normalizzato e tileable.
 
@@ -112,7 +112,7 @@ Data: 2026-12-23 (UTC).
 ### Cloudflare Pages
 
 - Progetto Pages: `scoper-panzer` (account Cloudflare `291702df...`, produzione `main`), sottodominio `scoper-panzer.pages.dev`.
-- Deploy: `wrangler@4.151.3 pages deploy dist --project-name=scoper-panzer --branch=main --commit-dirty=true` → ultimo deployment `https://1c74d199.scoper-panzer.pages.dev` (36 file totali, 4 caricati), stage `deploy` `success`. Il primo `test:live` subito dopo un deploy può andare in timeout per propagazione dell'edge; rieseguito con esito 5/5 (HTML e JS allineati).
+- Deploy: `wrangler@4.151.3 pages deploy dist --project-name=scoper-panzer --branch=main --commit-dirty=true` → ultimo deployment `https://5cf6a47f.scoper-panzer.pages.dev` (36 file totali, 5 caricati), stage `deploy` `success`. Il primo `test:live` subito dopo un deploy può andare in timeout per propagazione dell'edge; rieseguito con esito 5/5 (HTML e JS allineati).
 - Verifica aggiuntiva sul dominio: `manifest.webmanifest` 200 `application/manifest+json`, `icon-192.png` e `icon-512.png` 200 `image/png`.
 - Dominio: `panzer.giacomel.info` collegato al progetto Pages (`status=active`, verifica `active`, validazione `active`); record DNS `CNAME panzer.giacomel.info → scoper-panzer.pages.dev`, `proxied=true`.
 - Regola firewall di zona `http_request_firewall_custom` "Block unconfigured wildcard hostnames": aggiunto `panzer.giacomel.info` all'allowlist degli host configurati (senza questa modifica il traffico su `panzer.giacomel.info` veniva bloccato con HTTP 403 "Sorry, you have been blocked").

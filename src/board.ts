@@ -159,7 +159,8 @@ export interface BoardVariants {
 
 export type BoardPending =
   | { kind: 'move'; army: Army; quadrant: number; afterExplore: boolean }
-  | { kind: 'fire'; army: Army; targetIndex: number };
+  | { kind: 'light'; army: Army; quadrant: number; lightIndex: number }
+  | { kind: 'fire'; army: Army; targetIndex: number; requiredAttacker?: number };
 
 export type BoardLogEntry =
   | { kind: 'turn'; army: Army; round: number }
@@ -657,6 +658,60 @@ export function applyMove(state: BoardState, assignment: readonly number[]): voi
   });
   state.log.push({ kind: 'move', army, quadrant: pending.quadrant });
   state.pending = null;
+  const light = indices
+    .map(index => cellAt(state, index))
+    .find(
+      cell =>
+        cell.unit?.army === army &&
+        !cell.unit.blocked &&
+        UNIT_SPECS[cell.unit.spec].kind === 'light' &&
+        lightTargets(state, cell.index).length > 0,
+    );
+  if (!pending.afterExplore && light) {
+    state.pending = { kind: 'light', army, quadrant: pending.quadrant, lightIndex: light.index };
+    return;
+  }
+  endTurn(state);
+}
+
+/** Enemy cards a light tank could search from its cell (range and line of sight). */
+export function lightTargets(state: BoardState, lightIndex: number): number[] {
+  const lightCell = cellAt(state, lightIndex);
+  const army = lightCell.unit?.army;
+  if (!army) return [];
+  const enemy = otherArmy(army);
+  const targets: number[] = [];
+  for (const cell of state.cells) {
+    if (cell.owner !== enemy) continue;
+    const range = rangeBetween(lightCell, cell);
+    if (range < 1 || range > 2) continue;
+    if (!hasLineOfSight(state, lightIndex, cell.index)) continue;
+    targets.push(cell.index);
+  }
+  return targets;
+}
+
+/** Light tanks may search and fire after moving, in the same turn. */
+export function lightSearch(state: BoardState, targetIndex: number): void {
+  const pending = state.pending;
+  if (!pending || pending.kind !== 'light') throw new Error('Nessun attacco di carro leggero in corso');
+  if (!lightTargets(state, pending.lightIndex).includes(targetIndex)) throw new Error('Bersaglio non valido per il carro leggero');
+  const army = pending.army;
+  const target = cellAt(state, targetIndex);
+  if (target.unit) {
+    target.unit.revealed = true;
+    state.log.push({ kind: 'searchFound', army, unit: target.unit.spec, enemy: target.unit.army, row: target.row, col: target.col });
+    state.pending = { kind: 'fire', army, targetIndex, requiredAttacker: pending.lightIndex };
+  } else {
+    target.searched = true;
+    state.log.push({ kind: 'searchEmpty', army, row: target.row, col: target.col });
+    endTurn(state);
+  }
+}
+
+export function skipLight(state: BoardState): void {
+  const pending = state.pending;
+  if (!pending || pending.kind !== 'light') throw new Error('Nessun attacco di carro leggero in corso');
   endTurn(state);
 }
 
@@ -785,6 +840,9 @@ export function fireAt(state: BoardState, attackerIndex: number): void {
   const attackerCell = cellAt(state, attackerIndex);
   const attacker = attackerCell.unit;
   if (!attacker || attacker.army !== army) throw new Error('Attaccante non valido');
+  if (pending.requiredAttacker !== undefined && attackerIndex !== pending.requiredAttacker) {
+    throw new Error('Solo il carro leggero che ha cercato il bersaglio può sparare');
+  }
   if (!canFireAt(state, attackerIndex, pending.targetIndex)) throw new Error('Tiro non consentito (gittata o corazza superiore)');
   const attackerSpec = UNIT_SPECS[attacker.spec];
   const range = rangeBetween(attackerCell, targetCell);

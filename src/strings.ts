@@ -132,6 +132,7 @@ export const STRINGS: Record<Language, Record<string, string>> = {
     boardFireOdds: 'Probabilità di colpire: {odds}%',
     boardFire: 'Spara',
     boardSkipFire: 'Non sparare',
+    boardLightHint: 'Carro leggero: cerca un bersaglio tra le carte evidenziate (sparerà lui) oppure salta.',
     terrainMeadow: 'Prato',
     terrainHill: 'Collina',
     terrainLake: 'Lago',
@@ -183,13 +184,13 @@ export const STRINGS: Record<Language, Record<string, string>> = {
       'Gittata 1 (adiacente) o 2. La mano ha 1 carta "mancato gittata" per esagono di distanza, 1 "mancato corazza" per punto corazza del bersaglio e 1 "colpo" per punto potenza di fuoco dell\'attaccante. Il difensore pesca una carta a caso: se è un colpo, il bersaglio è distrutto. Con corazza superiore (bersaglio più corazzato della tua potenza) si spara solo da gittata 1.',
     boardRulesAdvancedTitle: 'Regole avanzate incluse',
     boardRulesAdvanced:
-      'Correzione del tiro: attaccando lo stesso bersaglio in turni consecutivi togli 1 "mancato gittata" (fino a 2). Carri pesanti: non si muovono il turno dopo aver sparato. StuG III: profilo basso (+1 "mancato gittata" se colpito da gittata 2) e angolo di tiro ridotto dopo tiri consecutivi. Torretta aperta: M18 e M36 perdono 1 corazza se colpiti da una collina a gittata 1. Fianco: attaccando l\'unità che ha sparato a una tua unità non adiacente togli 1 miss corazza. Retro: se le tre unità sono allineate con il nemico in mezzo, ne togli 2. Imboscate (opzionale): esplorando e trovando unità nemiche riveli anche le tue nel quadrato.',
+      'Correzione del tiro: attaccando lo stesso bersaglio in turni consecutivi togli 1 "mancato gittata" (fino a 2). Carri pesanti: non si muovono il turno dopo aver sparato. Carri leggeri: dopo il movimento possono cercare e sparare nello stesso turno. StuG III: profilo basso (+1 "mancato gittata" se colpito da gittata 2) e angolo di tiro ridotto dopo tiri consecutivi. Torretta aperta: M18 e M36 perdono 1 corazza se colpiti da una collina a gittata 1. Fianco: attaccando l\'unità che ha sparato a una tua unità non adiacente togli 1 miss corazza. Retro: se le tre unità sono allineate con il nemico in mezzo, ne togli 2. Imboscate (opzionale): esplorando e trovando unità nemiche riveli anche le tue nel quadrato.',
     boardRulesTerrainTitle: 'Carte terreno',
     boardRulesTerrain:
       'Prato: pianura, calpestabile. Collina: altura, calpestabile. Lago: pianura, non calpestabile. Montagna: altura, non calpestabile. Ogni armata pesca 2 carte dal mazzo del terreno e le schiera fuori dalle righe di schieramento. Le unità possono entrare con il movimento nelle carte calpestabili: restano rivelate finché sono lì e prendono il controllo dell\'area. Le alture bloccano la linea di vista: sparando dall\'alto si ha 1 sola carta miss gittata, attaccando un\'unità in altura se ne aggiungono 2.',
     boardRulesAdaptedTitle: 'Adattamenti digitali',
     boardRulesAdapted:
-      "I valori delle carte sono bilanciati per questa variante (il regolamento non stampa i valori), si gioca contro l'AI nei tre scenari (Skirmish 6×4, Battle 6×5, Great Battle 5×6) e al 60° round senza vittoria la partita è patta. Il terreno mantiene il controllo dell'area sottostante e semplifica le regole di scarto per uscire dalle carte terreno. Non incluse: movimento+tiro dei carri leggeri, modalità a due giocatori in locale.",
+      "I valori delle carte sono bilanciati per questa variante (il regolamento non stampa i valori), si gioca contro l'AI nei tre scenari (Skirmish 6×4, Battle 6×5, Great Battle 5×6) e al 60° round senza vittoria la partita è patta. Il terreno mantiene il controllo dell'area sottostante e semplifica le regole di scarto per uscire dalle carte terreno. Non incluse: neutralità esatta delle carte terreno, modalità a due giocatori in locale.",
     boardRulesTipsTitle: "Come muoversi nell'interfaccia",
     boardRulesTips:
       "Premi un'azione e poi clicca una carta evidenziata. Per scegliere un quadrato clicca il suo angolo in alto a sinistra (i quadrati possono sovrapporsi). Nel movimento clicca due carte del quadrato per scambiarle (o usa Ruota) e conferma. In esplorazione, dopo la conquista, puoi riorganizzare il quadrato o saltare. Nel tiro scegli il carro evidenziato e poi Spara. Le unità nascoste sono indistinguibili dal bosco: le mosse dell'AI le leggi nel diario e le celle toccate restano evidenziate.",
@@ -323,6 +324,7 @@ export const STRINGS: Record<Language, Record<string, string>> = {
     boardFireOdds: 'Chance to hit: {odds}%',
     boardFire: 'Fire',
     boardSkipFire: 'Do not fire',
+    boardLightHint: 'Light tank: search a target among the highlighted cards (it will fire) or skip.',
     terrainMeadow: 'Meadow',
     terrainHill: 'Hill',
     terrainLake: 'Lake',
@@ -374,13 +376,13 @@ export const STRINGS: Record<Language, Record<string, string>> = {
       'Range 1 (adjacent) or 2. The hand has 1 "miss range" card per hex of distance, 1 "miss armor" per point of target armour and 1 "hit" per point of attacker firepower. The defender draws one card at random: a hit destroys the target. With superior armour (target more armoured than your firepower) you may only fire from range 1.',
     boardRulesAdvancedTitle: 'Advanced rules included',
     boardRulesAdvanced:
-      'Firing correction: attacking the same target on consecutive turns removes 1 "miss range" (up to 2). Heavy tanks: they cannot move the turn after firing. StuG III: low profile (+1 "miss range" when hit from range 2) and a reduced firing angle after consecutive shots. Open turret: M18 and M36 lose 1 armour when attacked from a hill at range 1. Flank: attacking the unit that fired at a non-adjacent friendly unit removes 1 miss armor. Rear: if the three units are aligned with the enemy in between, removes 2. Ambushes (optional): exploring into enemy units also reveals your units in the quadrant.',
+      'Firing correction: attacking the same target on consecutive turns removes 1 "miss range" (up to 2). Heavy tanks: they cannot move the turn after firing. Light tanks: after moving they may search and fire in the same turn. StuG III: low profile (+1 "miss range" when hit from range 2) and a reduced firing angle after consecutive shots. Open turret: M18 and M36 lose 1 armour when attacked from a hill at range 1. Flank: attacking the unit that fired at a non-adjacent friendly unit removes 1 miss armor. Rear: if the three units are aligned with the enemy in between, removes 2. Ambushes (optional): exploring into enemy units also reveals your units in the quadrant.',
     boardRulesTerrainTitle: 'Terrain cards',
     boardRulesTerrain:
       'Meadow: flat, passable. Hill: high ground, passable. Lake: flat, impassable. Mountain: high ground, impassable. Each army draws 2 cards from the terrain deck and deploys them outside the deployment rows. Units may enter passable terrain with a movement action: they stay revealed while there and take control of the area. High ground blocks line of sight: firing from above uses a single miss range card, attacking a unit on high ground adds 2.',
     boardRulesAdaptedTitle: 'Digital adaptations',
     boardRulesAdapted:
-      'Card values are balanced for this variant (the rulebook does not print them), the game is played against the AI in all three scenarios (Skirmish 6×4, Battle 6×5, Great Battle 5×6) and a round-limit draw after 60 rounds. Terrain keeps the area control underneath and simplifies the unit enter/exit rules for terrain cards. Not included: light-tank move-and-fire, local two-player mode.',
+      'Card values are balanced for this variant (the rulebook does not print them), the game is played against the AI in all three scenarios (Skirmish 6×4, Battle 6×5, Great Battle 5×6) and a round-limit draw after 60 rounds. Terrain keeps the area control underneath and simplifies the unit enter/exit rules for terrain cards. Not included: exact terrain neutrality, local two-player mode.',
     boardRulesTipsTitle: 'Using the interface',
     boardRulesTips:
       'Press an action, then click a highlighted card. To pick a quadrant click its top-left corner (quadrants may overlap). In movement click two cards of the quadrant to swap them (or use Rotate) and confirm. In exploration, after capturing, you may reorganise the quadrant or skip. When firing, pick the highlighted tank and press Fire. Hidden units look exactly like forest: read the AI moves in the log and the cells it touched stay highlighted.',
