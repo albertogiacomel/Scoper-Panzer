@@ -38,6 +38,7 @@ declare global {
       board: {
         open: (seed?: number) => void;
         exit: () => void;
+        fastForward: () => void;
         snapshot: () => Record<string, unknown> | null;
       };
     };
@@ -940,6 +941,7 @@ function boot(): void {
       board: {
         open: (seed?: number) => enterBoardMode(seed),
         exit: () => exitBoardMode(),
+        fastForward: () => board?.fastForward(),
         snapshot: () => board?.snapshot() ?? null,
       },
     };

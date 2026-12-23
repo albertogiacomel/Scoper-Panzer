@@ -303,8 +303,11 @@ try {
   const movableSlots = page.locator('#board-actions .sp-board-slot:not(.is-fixed)');
   assert((await movableSlots.count()) >= 2, 'movement should offer at least two movable slots');
   await movableSlots.nth(0).click();
+  const movableCount = await movableSlots.count();
   const arrows = await page.locator('#board-grid .sp-bcell.is-reachable').count();
-  assert(arrows >= 1, `selected card should show reachable arrows, got ${arrows}`);
+  const arrowState = await boardSnapshot();
+  assert(arrows === movableCount - 1, `selected card should show an arrow on every other movable slot (${arrows}/${movableCount - 1})`);
+  assert(arrowState.reachableCount === arrows, `debug reachable count should match the DOM (${arrowState.reachableCount}/${arrows})`);
   await shot('19-board-move.png');
   await movableSlots.nth(1).click();
   await page.locator('#board-actions .ag-button--primary').click(); // Conferma movimento
@@ -348,6 +351,17 @@ try {
   await shot('17-board-mobile.png');
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.waitForTimeout(150);
+  // Full battle simulation: deterministic setup, every AI action, then the end overlay.
+  await page.evaluate(() => {
+    window.__scoperDebug.board.open(42);
+    window.__scoperDebug.board.fastForward();
+  });
+  await page.waitForTimeout(150);
+  const finished = await boardSnapshot();
+  assert(finished.phase === 'over', `fast-forward should finish the battle, got ${finished.phase}`);
+  assert(finished.logLength > 10, 'the simulated battle should log several actions');
+  assert(!(await page.locator('#board-result').isHidden()), 'result overlay should be visible after the battle');
+  await shot('20-board-end.png');
   await page.click('#board-menu');
   await page.waitForTimeout(150);
   const boardExited = await boardSnapshot();

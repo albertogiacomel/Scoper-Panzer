@@ -1144,6 +1144,42 @@ export class BoardController {
     this.scheduleAi();
   }
 
+  /** Debug/test helper: sets the battle up if needed and plays it to the end. */
+  fastForward(): void {
+    const state = this.state;
+    if (!state) return;
+    this.clearAiTimer();
+    if (state.phase === 'squad' || state.phase === 'deploy') {
+      if (state.squads.us.length === 0) setSquad(state, PLAYER, autoSquad(state, PLAYER));
+      if (state.squads.de.length === 0) setSquad(state, ENEMY, autoSquad(state, ENEMY));
+      if (!state.terrainDrawn.us) drawTerrain(state, PLAYER);
+      if (!state.terrainDrawn.de) drawTerrain(state, ENEMY);
+      while (state.terrainHands.us.length > 0) {
+        const cell = state.cells.find(
+          candidate => candidate.row > 0 && candidate.row < state.rows - 1 && !candidate.terrain && !candidate.unit,
+        );
+        if (!cell) break;
+        placeTerrain(state, PLAYER, 0, cell.index);
+      }
+      if (!state.deployed.us) {
+        const row = state.rows - 1;
+        deploySquad(state, PLAYER, state.squads.us.map((_, i) => row * state.cols + i));
+      }
+      if (!state.deployed.de) {
+        placeAiTerrain(state);
+        deploySquad(state, ENEMY, state.squads.de.map((_, i) => i));
+      }
+      this.mode = 'playing';
+    }
+    let guard = 0;
+    while (state.phase === 'playing' && guard < 500) {
+      runAiTurn(state);
+      guard += 1;
+    }
+    this.aiTrace = this.traceLastAction();
+    this.render();
+  }
+
   /** Cells touched by the last enemy action, so hidden moves stay legible. */
   private traceLastAction(): number[] {
     const state = this.state;
@@ -1194,6 +1230,7 @@ export class BoardController {
       armed: this.armed,
       points: squadPoints(this.selection),
       selection: [...this.selection],
+      reachableCount: this.reachableCells().size,
       playerSquad: state.squads.us.map(pick),
       enemySquad: state.squads.de.map(pick),
       cells: state.cells.map(cell => ({
