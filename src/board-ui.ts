@@ -87,6 +87,15 @@ function artId(spec: UnitSpec): string {
   return 'sp-art-medium';
 }
 
+function arrowGlyph(fromRow: number, fromCol: number, toRow: number, toCol: number): string {
+  const dr = Math.sign(toRow - fromRow);
+  const dc = Math.sign(toCol - fromCol);
+  if (dr === 0) return dc >= 0 ? '→' : '←';
+  if (dc === 0) return dr > 0 ? '↓' : '↑';
+  if (dr > 0) return dc > 0 ? '↘' : '↙';
+  return dc > 0 ? '↗' : '↖';
+}
+
 export class BoardController {
   private readonly options: BoardControllerOptions;
   private state: BoardState | null = null;
@@ -306,6 +315,7 @@ export class BoardController {
     const state = this.state;
     if (!state) return;
     const active = this.activeCells();
+    const reachable = this.reachableCells();
     const deployPreview = this.deploymentPreview();
     const movePreview = this.movePreview();
     const nodes: HTMLButtonElement[] = [];
@@ -333,6 +343,15 @@ export class BoardController {
       if (active.has(cell.index)) button.classList.add('is-active');
       if (this.aiTrace.includes(cell.index)) button.classList.add('is-last');
       if (this.swap === cell.index) button.classList.add('is-swap');
+      const arrow = reachable.get(cell.index);
+      if (arrow) {
+        button.classList.add('is-reachable');
+        const marker = document.createElement('span');
+        marker.className = 'sp-bcell-arrow';
+        marker.setAttribute('aria-hidden', 'true');
+        marker.textContent = arrow;
+        button.append(marker);
+      }
       const contentLabel = cell.terrain
         ? this.t(terrainLabelKey(cell.terrain))
         : unit
@@ -930,8 +949,9 @@ export class BoardController {
       if (quadrant === null) return;
       startMove(state, quadrant);
       this.armed = null;
-      this.swap = null;
       this.moveAssignment = quadrantCells(state, quadrant);
+      const clicked = cellAt(state, index);
+      this.swap = clicked.unit && !clicked.unit.blocked ? index : null;
       this.sound('move');
       this.render();
       return;
@@ -993,6 +1013,7 @@ export class BoardController {
     const slot = indices.indexOf(index);
     if (slot < 0) return;
     if (this.swap === null) {
+      if (this.slotFixed(slot, quadrant)) return;
       this.swap = index;
       this.render();
       return;
@@ -1003,28 +1024,49 @@ export class BoardController {
       return;
     }
     const firstSlot = indices.indexOf(this.swap);
-    if (firstSlot < 0) {
+    if (firstSlot < 0 || this.slotFixed(firstSlot, quadrant) || this.slotFixed(slot, quadrant)) {
       this.swap = null;
       this.render();
       return;
     }
-    const fixed = (position: number): boolean => {
-      const cellIndex = indices[position];
-      if (cellIndex === undefined) return true;
-      if (!isPassable(cellAt(state, cellIndex)) || cellAt(state, cellIndex).unit?.blocked) return true;
-      const source = this.moveAssignment[position];
-      if (source === undefined) return true;
-      return Boolean(!isPassable(cellAt(state, source)) || cellAt(state, source).unit?.blocked);
-    };
-    if (!fixed(firstSlot) && !fixed(slot)) {
-      const sourceA = this.moveAssignment[firstSlot] ?? index;
-      const sourceB = this.moveAssignment[slot] ?? this.swap;
-      this.moveAssignment[firstSlot] = sourceB;
-      this.moveAssignment[slot] = sourceA;
-      this.sound('select');
-    }
+    const sourceA = this.moveAssignment[firstSlot] ?? index;
+    const sourceB = this.moveAssignment[slot] ?? this.swap;
+    this.moveAssignment[firstSlot] = sourceB;
+    this.moveAssignment[slot] = sourceA;
     this.swap = null;
+    this.sound('select');
     this.render();
+  }
+
+  /** A slot whose content cannot move: blocked heavy or impassable terrain. */
+  private slotFixed(position: number, quadrant: number): boolean {
+    const state = this.state;
+    if (!state) return true;
+    const indices = quadrantCells(state, quadrant);
+    const cellIndex = indices[position];
+    if (cellIndex === undefined) return true;
+    if (!isPassable(cellAt(state, cellIndex)) || cellAt(state, cellIndex).unit?.blocked) return true;
+    const source = this.moveAssignment[position];
+    if (source === undefined) return true;
+    return Boolean(!isPassable(cellAt(state, source)) || cellAt(state, source).unit?.blocked);
+  }
+
+  /** Destination cells for the selected card, with a direction arrow. */
+  private reachableCells(): Map<number, string> {
+    const map = new Map<number, string>();
+    const state = this.state;
+    const pending = state?.pending;
+    if (!state || !pending || pending.kind !== 'move' || this.swap === null) return map;
+    const indices = quadrantCells(state, pending.quadrant);
+    const firstSlot = indices.indexOf(this.swap);
+    if (firstSlot < 0 || this.slotFixed(firstSlot, pending.quadrant)) return map;
+    const source = cellAt(state, this.swap);
+    indices.forEach((cellIndex, slot) => {
+      if (slot === firstSlot || this.slotFixed(slot, pending.quadrant)) return;
+      const cell = cellAt(state, cellIndex);
+      map.set(cellIndex, arrowGlyph(source.row, source.col, cell.row, cell.col));
+    });
+    return map;
   }
 
   private confirmMove(): void {

@@ -303,8 +303,10 @@ try {
   const movableSlots = page.locator('#board-actions .sp-board-slot:not(.is-fixed)');
   assert((await movableSlots.count()) >= 2, 'movement should offer at least two movable slots');
   await movableSlots.nth(0).click();
-  await movableSlots.nth(1).click();
+  const arrows = await page.locator('#board-grid .sp-bcell.is-reachable').count();
+  assert(arrows >= 1, `selected card should show reachable arrows, got ${arrows}`);
   await shot('19-board-move.png');
+  await movableSlots.nth(1).click();
   await page.locator('#board-actions .ag-button--primary').click(); // Conferma movimento
   await page.waitForTimeout(150);
   const afterMove = await boardSnapshot();

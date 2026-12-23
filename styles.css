@@ -1588,6 +1588,27 @@ body.fullscreen-mode .stage {
   color: #4f3a1c;
 }
 
+/* Movement arrows on reachable cards. */
+.sp-bcell.is-reachable {
+  border-color: var(--sp-board-active);
+}
+
+.sp-bcell-arrow {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--ag-panel) 45%, transparent);
+  color: var(--sp-board-active);
+  font-size: 1.6rem;
+  font-weight: 900;
+  line-height: 1;
+  pointer-events: none;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.18);
+}
+
 @media (max-width: 900px) {
   #board-rules .sp-guide-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
