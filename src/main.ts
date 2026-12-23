@@ -124,6 +124,9 @@ function boot(): void {
   const boardAgain = must<HTMLButtonElement>('board-again');
   const boardResultMenu = must<HTMLButtonElement>('board-result-menu');
   const boardMenu = must<HTMLButtonElement>('board-menu');
+  const boardStatus = must<HTMLElement>('board-status');
+  const boardRulesBtn = must<HTMLButtonElement>('board-rules-btn');
+  const boardRulesDialog = must<HTMLDialogElement>('board-rules');
 
   const initialLanguage: Language = settings.getSnapshot().language === 'en' ? 'en' : 'it';
   const i18n = new I18n(STRINGS, { language: initialLanguage, fallback: 'it' });
@@ -306,7 +309,7 @@ function boot(): void {
 
   window.addEventListener('keydown', event => {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
-    if (kit?.dialog.element.open || helpDialog.open) return;
+    if (kit?.dialog.element.open || helpDialog.open || boardRulesDialog.open) return;
     const target = event.target instanceof Element ? event.target : null;
     const interactive = Boolean(target?.closest('input,textarea,select,button,a,[contenteditable]:not([contenteditable="false"])'));
     const manualPause = phase === 'playing' && (kit?.lifecycle.reasons.includes('manual') ?? false);
@@ -740,6 +743,7 @@ function boot(): void {
     squads: boardSquads,
     actions: boardActions,
     log: boardLog,
+    status: boardStatus,
     round: boardRound,
     turn: boardTurn,
     result: boardResult,
@@ -748,6 +752,8 @@ function boot(): void {
     again: boardAgain,
     resultMenu: boardResultMenu,
     menu: boardMenu,
+    rulesButton: boardRulesBtn,
+    rulesDialog: boardRulesDialog,
     i18n,
     onExit: () => exitBoardMode(),
     onSound: sound => {

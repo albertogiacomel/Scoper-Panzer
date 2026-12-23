@@ -43,6 +43,7 @@ Dal menu iniziale **Gioca con le regole originali** apre **Battaglia nel bosco**
 - **Vittoria**: distruggi tutte le unità nemiche oppure controlla l'intera riga di schieramento avversaria con almeno una tua unità presente.
 - Regole avanzate incluse: correzione del tiro sugli attacchi consecutivi, corazza superiore (contro bersagli con corazza maggiore della tua potenza si spara solo a gittata 1), classi leggero/medio/pesante (un pesante non si muove il turno dopo aver sparato), profilo basso dello StuG III.
 - **Adattamenti digitali dichiarati**: i valori delle carte (corazza 0-3, potenza 1-3, punti) sono bilanciati per questa variante perché il regolamento descrive le regole ma non stampa i valori; scenario Skirmish 6×4; avversario AI; pareggio al 60° round se la battaglia non si sblocca. Regole avanzate non incluse: terreno (colline, laghi, montagne), linea di vista e bonus di altura, attacchi di fianco e alle spalle, imboscate, torretta aperta.
+- Il pulsante **Regole** dentro la battaglia riapre in ogni momento il riepilogo delle regole della variante (azioni, tiro, vittoria, adattamenti).
 
 ## Avvio e comandi
 

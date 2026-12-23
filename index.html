@@ -191,6 +191,7 @@
               <div class="sp-board-meta">
                 <span id="board-round" class="sp-chip">Round 1</span>
                 <span id="board-turn" class="sp-chip sp-chip--turn">Turno americano</span>
+                <button id="board-rules-btn" class="ag-button ag-button--quiet" type="button" data-i18n="boardRules">Regole</button>
                 <button id="board-menu" class="ag-button ag-button--quiet" type="button" data-i18n="boardMenu">Menu</button>
               </div>
             </div>
@@ -203,6 +204,7 @@
                 </div>
               </div>
               <aside class="sp-board-side">
+                <div id="board-status" class="sp-board-status" role="status" aria-live="polite"></div>
                 <div id="board-squads" class="sp-board-squads"></div>
                 <div id="board-actions" class="sp-board-actions"></div>
                 <ol id="board-log" class="sp-board-log" role="log" aria-live="polite"></ol>
@@ -267,6 +269,69 @@
                 tradiscono un panzer nascosto.
               </span>
             </p>
+          </dialog>
+
+          <dialog id="board-rules" class="sp-help" aria-labelledby="board-rules-title">
+            <div class="sp-help-head">
+              <h2 id="board-rules-title" class="sp-section-title" data-i18n="boardRulesTitle">Regole della variante</h2>
+              <form method="dialog">
+                <button class="ag-button" type="submit" data-i18n="closeGuide">Chiudi</button>
+              </form>
+            </div>
+            <div class="sp-guide-grid">
+              <article class="sp-guide-card">
+                <h3 data-i18n="boardRulesGoalTitle">Scopo e campo</h3>
+                <p data-i18n="boardRulesGoal">
+                  Sei gli Americani: la tua squadriglia parte nella riga in basso, il nemico (AI) in alto. Vinci se
+                  distruggi tutte le unità nemiche o se controlli l'intera riga di schieramento avversaria con almeno una
+                  tua unità. Il campo è una griglia 6×4 di carte bosco: il simbolo (★ americano, ✚ tedesco) indica chi
+                  controlla la carta. Un quadrato è un gruppo 2×2 di carte.
+                </p>
+              </article>
+              <article class="sp-guide-card">
+                <h3 data-i18n="boardRulesActionsTitle">Un'azione per turno</h3>
+                <p data-i18n="boardRulesActions">
+                  Inizia l'americano, poi ci si alterna. Scegli una sola azione. Movimento: in un quadrato che controlli
+                  tutto scambi le 4 carte e nascondi le tue unità. Esplorazione: in un quadrato conteso scopri le carte
+                  nemiche; se non ci sono unità conquisti il quadrato e puoi riorganizzarlo subito, se le trovi l'azione
+                  finisce. Cerca bersaglio: scegli una carta nemica entro 2 carte (anche in diagonale) da una tua carta; se
+                  c'è un'unità la riveli e puoi spararle.
+                </p>
+              </article>
+              <article class="sp-guide-card">
+                <h3 data-i18n="boardRulesFireTitle">Il tiro</h3>
+                <p data-i18n="boardRulesFire">
+                  Gittata 1 (adiacente) o 2. La mano ha 1 carta "mancato gittata" per esagono di distanza, 1 "mancato
+                  corazza" per punto corazza del bersaglio e 1 "colpo" per punto potenza di fuoco dell'attaccante. Il
+                  difensore pesca una carta a caso: se è un colpo, il bersaglio è distrutto. Con corazza superiore
+                  (bersaglio più corazzato della tua potenza) si spara solo da gittata 1.
+                </p>
+              </article>
+              <article class="sp-guide-card">
+                <h3 data-i18n="boardRulesAdvancedTitle">Regole avanzate incluse</h3>
+                <p data-i18n="boardRulesAdvanced">
+                  Correzione del tiro: attaccando lo stesso bersaglio in turni consecutivi togli 1 "mancato gittata" (fino
+                  a 2). Carri pesanti: non si muovono il turno dopo aver sparato. StuG III: profilo basso, +1 "mancato
+                  gittata" se colpito da gittata 2.
+                </p>
+              </article>
+              <article class="sp-guide-card">
+                <h3 data-i18n="boardRulesAdaptedTitle">Adattamenti digitali</h3>
+                <p data-i18n="boardRulesAdapted">
+                  I valori delle carte sono bilanciati per questa variante (il regolamento non stampa i valori), si gioca
+                  lo scenario Skirmish 6×4 contro l'AI e al 60° round senza vittoria la partita è patta. Non incluse:
+                  terreno e altura, linea di vista, fianco e retro, imboscate.
+                </p>
+              </article>
+              <article class="sp-guide-card">
+                <h3 data-i18n="boardRulesTipsTitle">Come muoversi nell'interfaccia</h3>
+                <p data-i18n="boardRulesTips">
+                  Premi un'azione e poi clicca una carta evidenziata. Nel movimento clicca due carte del quadrato per
+                  scambiarle (o usa Ruota) e conferma. In esplorazione, dopo la conquista, puoi riorganizzare il quadrato
+                  o saltare. Nel tiro scegli il carro evidenziato e poi Spara.
+                </p>
+              </article>
+            </div>
           </dialog>
         </main>
 

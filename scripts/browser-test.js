@@ -267,16 +267,51 @@ try {
     playing.cells.filter(cell => cell.unit && cell.unit.army === 'de').every(cell => cell.unit.revealed === false),
     'German units start hidden',
   );
-  // Explore a contested quadrant, confirm the optional move, then let the AI answer.
-  await page.getByRole('button', { name: 'Esplorazione', exact: true }).click();
+  // The rules dialog explains the variant and closes cleanly.
+  await page.click('#board-rules-btn');
+  await page.waitForTimeout(120);
+  const rulesOpen = await page.evaluate(() => {
+    const dialog = document.getElementById('board-rules');
+    return { open: dialog.open, cards: dialog.querySelectorAll('.sp-guide-card').length };
+  });
+  assert(rulesOpen.open && rulesOpen.cards === 6, `board rules dialog should show 6 cards, got ${rulesOpen.cards}`);
+  await shot('18-board-rules.png');
+  await page.click('#board-rules .ag-button');
+  await page.waitForTimeout(120);
+  assert(!(await page.evaluate(() => document.getElementById('board-rules').open)), 'board rules dialog should close');
+
+  // Movement: swap two cards inside a fully controlled quadrant and confirm.
+  await page.getByRole('button', { name: 'Movimento', exact: true }).click();
+  await page.locator('#board-grid .sp-bcell.is-active').first().click();
+  await page.waitForTimeout(120);
+  const moveBefore = await boardSnapshot();
+  assert(moveBefore.pending === 'move', `movement should open the quadrant arrangement (pending ${moveBefore.pending})`);
+  const slots = page.locator('#board-actions .sp-board-slot');
+  assert((await slots.count()) === 4, 'movement should list the 4 quadrant cards');
+  await slots.nth(0).click();
+  await slots.nth(1).click();
+  await shot('19-board-move.png');
+  await page.locator('#board-actions .ag-button--primary').click(); // Conferma movimento
+  await page.waitForTimeout(150);
+  const afterMove = await boardSnapshot();
+  assert(afterMove.pending === null && afterMove.turn === 'de', `movement should end the American turn (${afterMove.turn}/${afterMove.pending})`);
+  const afterMoveAi = await waitBoard(state => state.phase === 'playing' && state.turn === 'us', 10000, 'AI answer after movement');
+  assert(afterMoveAi.logLength > moveBefore.logLength, 'movement and the AI answer should be logged');
+
+  // Exploration is still available: explore, confirm the optional move, let the AI answer.
+  const exploreButton = page.getByRole('button', { name: 'Esplorazione', exact: true });
+  assert(await exploreButton.isEnabled(), 'exploration should still be available after the AI turn');
+  await exploreButton.click();
   await page.locator('#board-grid .sp-bcell.is-active').first().click();
   await page.waitForTimeout(150);
   const afterExplore = await boardSnapshot();
-  assert(afterExplore.pending === 'move', `exploration on an empty quadrant should offer a move (pending ${afterExplore.pending})`);
-  await page.locator('#board-actions .ag-button--primary').click(); // Conferma movimento
+  if (afterExplore.pending === 'move') {
+    await page.locator('#board-actions .ag-button--primary').click(); // Conferma movimento
+  } else {
+    assert(afterExplore.turn === 'de', 'exploration that finds no movable target should hand the turn over');
+  }
   const afterAi = await waitBoard(state => state.phase === 'playing' && state.turn === 'us', 10000, 'AI answer');
-  assert(afterAi.logLength > playing.logLength, 'the AI should have played and logged its action');
-  assert(afterAi.round >= 2, 'the round should have advanced');
+  assert(afterAi.logLength > afterMoveAi.logLength, 'the AI should have played and logged its action');
   await shot('16-board.png');
   // Mobile: the 6x4 board keeps 4 columns and never overflows horizontally.
   await page.setViewportSize({ width: 390, height: 844 });
@@ -299,7 +334,7 @@ try {
     await page.evaluate(() => !document.getElementById('stage-panel').hidden && !document.getElementById('hud-panel').hidden),
     'arcade panels should come back after leaving the board',
   );
-  pass('board variant', `squad 12 pt, battle started, exploration + AI answer, mobile 4 columns, board menu returns to arcade`);
+  pass('board variant', `squad 12 pt, rules dialog, movement swap + confirm, exploration + AI answers, mobile 4 columns, board menu returns to arcade`);
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.waitForTimeout(120);

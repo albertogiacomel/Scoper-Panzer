@@ -110,10 +110,12 @@ export const STRINGS: Record<Language, Record<string, string>> = {
     boardExplore: 'Esplorazione',
     boardSearch: 'Cerca bersaglio',
     boardPass: 'Passa',
-    boardPickQuadrant: 'Scegli un quadrato che controlli completamente.',
-    boardPickExplore: 'Scegli un quadrato conteso da esplorare.',
-    boardPickSearch: 'Scegli una carta nemica entro gittata 2 da una tua carta.',
-    boardMoveHint: 'Clicca due carte del quadrato per scambiarle, poi conferma.',
+    boardPickQuadrant: 'Movimento: scegli un quadrato che controlli tutto (senza unità nemiche).',
+    boardPickExplore: 'Esplorazione: scegli un quadrato con carte tue e nemiche.',
+    boardPickSearch: 'Cerca bersaglio: scegli una carta nemica entro 2 carte (anche in diagonale) da una tua carta.',
+    boardMoveHint: 'Scambia due carte del quadrato per riposizionarle: le tue unità torneranno nascoste. Poi conferma.',
+    boardMoveEmpty: 'In questo quadrato non ci sono unità: scambi solo carte bosco.',
+    boardRotate: 'Ruota',
     boardMoveAfterExplore: 'Quadrato conquistato: puoi riorganizzarlo subito oppure saltare.',
     boardConfirmMove: 'Conferma movimento',
     boardSkipMove: 'Salta il movimento',
@@ -151,6 +153,26 @@ export const STRINGS: Record<Language, Record<string, string>> = {
     boardNewBattle: 'Nuova battaglia',
     guideBoardTitle: 'Regole originali',
     guideBoardBody: 'La variante a carte segue il regolamento Scope Panzer: schiera la squadriglia nel bosco, controlla i quadrati e cerca i bersagli nascosti. Ogni tiro pesca da una mano di carte colpi e mancati.',
+    boardRules: 'Regole',
+    boardRulesTitle: 'Come si gioca · regole originali',
+    boardRulesGoalTitle: 'Scopo e campo',
+    boardRulesGoal:
+      "Sei gli Americani: la tua squadriglia parte nella riga in basso, il nemico (AI) in alto. Vinci se distruggi tutte le unità nemiche o se controlli l'intera riga di schieramento avversaria con almeno una tua unità. Il campo è una griglia 6×4 di carte bosco: il simbolo (★ americano, ✚ tedesco) indica chi controlla la carta. Un quadrato è un gruppo 2×2 di carte.",
+    boardRulesActionsTitle: "Un'azione per turno",
+    boardRulesActions:
+      "Inizia l'americano, poi ci si alterna. Scegli una sola azione. Movimento: in un quadrato che controlli tutto scambi le 4 carte e nascondi le tue unità. Esplorazione: in un quadrato conteso scopri le carte nemiche; se non ci sono unità conquisti il quadrato e puoi riorganizzarlo subito, se le trovi l'azione finisce. Cerca bersaglio: scegli una carta nemica entro 2 carte (anche in diagonale) da una tua carta; se c'è un'unità la riveli e puoi spararle.",
+    boardRulesFireTitle: 'Il tiro',
+    boardRulesFire:
+      'Gittata 1 (adiacente) o 2. La mano ha 1 carta "mancato gittata" per esagono di distanza, 1 "mancato corazza" per punto corazza del bersaglio e 1 "colpo" per punto potenza di fuoco dell\'attaccante. Il difensore pesca una carta a caso: se è un colpo, il bersaglio è distrutto. Con corazza superiore (bersaglio più corazzato della tua potenza) si spara solo da gittata 1.',
+    boardRulesAdvancedTitle: 'Regole avanzate incluse',
+    boardRulesAdvanced:
+      'Correzione del tiro: attaccando lo stesso bersaglio in turni consecutivi togli 1 "mancato gittata" (fino a 2). Carri pesanti: non si muovono il turno dopo aver sparato. StuG III: profilo basso, +1 "mancato gittata" se colpito da gittata 2.',
+    boardRulesAdaptedTitle: 'Adattamenti digitali',
+    boardRulesAdapted:
+      "I valori delle carte sono bilanciati per questa variante (il regolamento non stampa i valori), si gioca lo scenario Skirmish 6×4 contro l'AI e al 60° round senza vittoria la partita è patta. Non incluse: terreno e altura, linea di vista, fianco e retro, imboscate.",
+    boardRulesTipsTitle: "Come muoversi nell'interfaccia",
+    boardRulesTips:
+      "Premi un'azione e poi clicca una carta evidenziata. Nel movimento clicca due carte del quadrato per scambiarle (o usa Ruota) e conferma. In esplorazione, dopo la conquista, puoi riorganizzare il quadrato o saltare. Nel tiro scegli il carro evidenziato e poi Spara.",
   },
   en: {
     documentTitle: 'Scope Panzer — uncover the hidden panzers',
@@ -259,10 +281,12 @@ export const STRINGS: Record<Language, Record<string, string>> = {
     boardExplore: 'Exploration',
     boardSearch: 'Search target',
     boardPass: 'Pass',
-    boardPickQuadrant: 'Pick a quadrant you fully control.',
-    boardPickExplore: 'Pick a contested quadrant to explore.',
-    boardPickSearch: 'Pick an enemy card within range 2 of one of your cards.',
-    boardMoveHint: 'Click two cards of the quadrant to swap them, then confirm.',
+    boardPickQuadrant: 'Movement: pick a quadrant you fully control (no enemy units).',
+    boardPickExplore: 'Exploration: pick a quadrant with both your and enemy cards.',
+    boardPickSearch: 'Search target: pick an enemy card within 2 cards (diagonals included) of one of yours.',
+    boardMoveHint: 'Swap two cards of the quadrant to reposition them: your units go hidden again. Then confirm.',
+    boardMoveEmpty: 'No units in this quadrant: you are only swapping forest cards.',
+    boardRotate: 'Rotate',
     boardMoveAfterExplore: 'Quadrant captured: you may reorganise it now or skip.',
     boardConfirmMove: 'Confirm movement',
     boardSkipMove: 'Skip movement',
@@ -300,6 +324,26 @@ export const STRINGS: Record<Language, Record<string, string>> = {
     boardNewBattle: 'New battle',
     guideBoardTitle: 'Original rules',
     guideBoardBody: 'The card variant follows the Scope Panzer rulebook: deploy your squad in the woods, control quadrants and search for hidden targets. Every shot draws from a hand of hit and miss cards.',
+    boardRules: 'Rules',
+    boardRulesTitle: 'How to play · original rules',
+    boardRulesGoalTitle: 'Goal and field',
+    boardRulesGoal:
+      'You are the Americans: your squad starts in the bottom row, the enemy (AI) in the top one. Win by destroying every enemy unit, or by controlling the whole opposing deployment row with at least one of your units there. The field is a 6×4 grid of forest cards: the symbol (★ American, ✚ German) shows who controls the card. A quadrant is a 2×2 group of cards.',
+    boardRulesActionsTitle: 'One action per turn',
+    boardRulesActions:
+      'The American starts, then players alternate. Pick a single action. Movement: in a quadrant you fully control you swap its 4 cards and hide your units. Exploration: in a contested quadrant you flip enemy cards; with no enemy units you capture it and may reorganise it at once, with enemy units the action ends. Search target: pick an enemy card within 2 cards (diagonals included) of one of yours; if a unit is there you reveal it and may fire.',
+    boardRulesFireTitle: 'Firing',
+    boardRulesFire:
+      'Range 1 (adjacent) or 2. The hand has 1 "miss range" card per hex of distance, 1 "miss armor" per point of target armour and 1 "hit" per point of attacker firepower. The defender draws one card at random: a hit destroys the target. With superior armour (target more armoured than your firepower) you may only fire from range 1.',
+    boardRulesAdvancedTitle: 'Advanced rules included',
+    boardRulesAdvanced:
+      'Firing correction: attacking the same target on consecutive turns removes 1 "miss range" (up to 2). Heavy tanks: they cannot move the turn after firing. StuG III: low profile, +1 "miss range" when hit from range 2.',
+    boardRulesAdaptedTitle: 'Digital adaptations',
+    boardRulesAdapted:
+      'Card values are balanced for this variant (the rulebook does not print them), the game uses the Skirmish 6×4 scenario against the AI and a round-limit draw after 60 rounds. Not included: terrain and high ground, line of sight, flank and rear attacks, ambushes.',
+    boardRulesTipsTitle: 'Using the interface',
+    boardRulesTips:
+      'Press an action, then click a highlighted card. In movement click two cards of the quadrant to swap them (or use Rotate) and confirm. In exploration, after capturing, you may reorganise the quadrant or skip. When firing, pick the highlighted tank and press Fire.',
   },
 };
 

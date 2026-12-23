@@ -42,6 +42,7 @@ export interface BoardControllerOptions {
   squads: HTMLElement;
   actions: HTMLElement;
   log: HTMLElement;
+  status: HTMLElement;
   round: HTMLElement;
   turn: HTMLElement;
   result: HTMLElement;
@@ -50,6 +51,8 @@ export interface BoardControllerOptions {
   again: HTMLButtonElement;
   resultMenu: HTMLButtonElement;
   menu: HTMLButtonElement;
+  rulesButton: HTMLButtonElement;
+  rulesDialog: HTMLDialogElement;
   i18n: I18n;
   onExit: () => void;
   onSound?: (sound: BoardSound) => void;
@@ -86,6 +89,7 @@ export class BoardController {
     options.menu.addEventListener('click', () => this.options.onExit());
     options.resultMenu.addEventListener('click', () => this.options.onExit());
     options.again.addEventListener('click', () => this.open());
+    options.rulesButton.addEventListener('click', () => options.rulesDialog.showModal());
   }
 
   isOpen(): boolean {
@@ -171,7 +175,16 @@ export class BoardController {
     this.renderSquads();
     this.renderActions();
     this.renderLog();
+    this.renderStatus();
     this.renderResult();
+  }
+
+  private renderStatus(): void {
+    const state = this.state;
+    if (!state) return;
+    const last = state.log.at(-1);
+    this.options.status.textContent = last ? this.logText(last) : '';
+    this.options.status.dataset.tone = state.phase === 'over' ? 'over' : state.turn === 'us' ? 'us' : 'de';
   }
 
   private deploymentPreview(): Map<number, BoardUnit> | null {
@@ -248,6 +261,10 @@ export class BoardController {
       button.dataset.index = String(cell.index);
       button.className = `sp-bcell sp-bcell--${cell.owner}`;
       button.setAttribute('role', 'gridcell');
+      const coord = document.createElement('span');
+      coord.className = 'sp-bcell-coord';
+      coord.textContent = this.cellCode(cell.row, cell.col);
+      button.append(coord);
       let unit = cell.unit;
       if (deployPreview?.has(cell.index)) unit = deployPreview.get(cell.index) ?? null;
       else if (movePreview?.has(cell.index)) unit = movePreview.get(cell.index) ?? null;
@@ -361,8 +378,29 @@ export class BoardController {
     }
     const pending = state.pending;
     if (pending?.kind === 'move') {
+      container.append(this.note(pending.afterExplore ? this.t('boardMoveAfterExplore') : this.t('boardMoveHint')));
+      const indices = quadrantCells(state, pending.quadrant);
+      if (indices.every(index => !cellAt(state, index).unit)) container.append(this.note(this.t('boardMoveEmpty')));
+      const list = document.createElement('ul');
+      list.className = 'sp-board-slot-list';
+      indices.forEach((cellIndex, slot) => {
+        const cell = cellAt(state, cellIndex);
+        const source = this.moveAssignment[slot];
+        const unit = source === undefined ? cell.unit : cellAt(state, source).unit;
+        const item = document.createElement('li');
+        const slotButton = this.button(
+          `${this.cellCode(cell.row, cell.col)} · ${unit ? UNIT_SPECS[unit.spec].name : this.t('boardForestCard')}`,
+          () => this.swapQuadrantCell(cellIndex, pending.quadrant),
+        );
+        slotButton.classList.add('sp-board-slot');
+        if (this.swap === cellIndex) slotButton.classList.add('is-selected');
+        item.append(slotButton);
+        list.append(item);
+      });
+      container.append(list);
+      const blocked = indices.some(index => Boolean(cellAt(state, index).unit?.blocked));
       container.append(
-        this.note(pending.afterExplore ? this.t('boardMoveAfterExplore') : this.t('boardMoveHint')),
+        this.button(this.t('boardRotate'), () => this.rotateMove(pending.quadrant), { disabled: blocked }),
         this.button(this.t('boardConfirmMove'), () => this.confirmMove(), { primary: true }),
         this.button(pending.afterExplore ? this.t('boardSkipMove') : this.t('boardCancel'), () => this.cancelMove()),
       );
@@ -732,6 +770,19 @@ export class BoardController {
     this.swap = null;
     this.sound('move');
     this.afterAction();
+  }
+
+  private rotateMove(quadrant: number): void {
+    const state = this.state;
+    if (!state) return;
+    const indices = quadrantCells(state, quadrant);
+    if (indices.some(index => cellAt(state, index).unit?.blocked)) return;
+    this.moveAssignment = this.moveAssignment.map(
+      (_, slot) => this.moveAssignment[(slot + 1) % 4] ?? indices[slot] ?? 0,
+    );
+    this.swap = null;
+    this.sound('select');
+    this.render();
   }
 
   private cancelMove(): void {
