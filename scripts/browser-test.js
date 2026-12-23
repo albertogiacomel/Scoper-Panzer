@@ -250,6 +250,16 @@ try {
   const boardOpen = await boardSnapshot();
   assert(boardOpen.open && boardOpen.mode === 'squad', 'board mode should open on squad selection');
   assert((await page.locator('#board-grid .sp-bcell').count()) === 24, 'board grid should show 24 cards');
+  // Scenario selector: Battle is a 6x5 field, then back to Skirmish.
+  await page.getByRole('button', { name: 'Battle 6×5', exact: true }).click();
+  await page.waitForTimeout(120);
+  const battleScenario = await boardSnapshot();
+  assert(battleScenario.scenario === 'battle' && battleScenario.rows === 6 && battleScenario.cols === 5, 'Battle should be 6x5');
+  assert((await page.locator('#board-grid .sp-bcell').count()) === 30, 'Battle should show 30 cards');
+  await page.getByRole('button', { name: 'Skirmish 6×4', exact: true }).click();
+  await page.waitForTimeout(120);
+  const skirmishAgain = await boardSnapshot();
+  assert(skirmishAgain.scenario === 'skirmish' && skirmishAgain.rows === 6 && skirmishAgain.cols === 4, 'Skirmish should be 6x4 again');
   // M9 Bazooka (3) + M3 Stuart (2) + M18 Hellcat (4) + M4 Sherman (3) = 12 points, 4 units.
   for (const index of [0, 2, 3, 4]) {
     await page.locator('#board-actions .sp-board-unit').nth(index).click();

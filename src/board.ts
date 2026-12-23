@@ -4,7 +4,7 @@
 // plus the superior-armour and heavy-tank advanced rules that need no terrain).
 
 export type Army = 'us' | 'de';
-export type ScenarioId = 'skirmish';
+export type ScenarioId = 'skirmish' | 'battle' | 'greatBattle';
 export type BoardPhase = 'squad' | 'deploy' | 'playing' | 'over';
 export type UnitKind = 'infantry' | 'light' | 'medium' | 'heavy';
 export type UnitSpecial = 'stug' | 'openTurret';
@@ -108,6 +108,8 @@ export interface Scenario {
 
 export const SCENARIOS: Record<ScenarioId, Scenario> = {
   skirmish: { id: 'skirmish', rows: 6, cols: 4, points: 12, maxUnits: 4 },
+  battle: { id: 'battle', rows: 6, cols: 5, points: 16, maxUnits: 5 },
+  greatBattle: { id: 'greatBattle', rows: 5, cols: 6, points: 20, maxUnits: 6 },
 };
 
 export const DEFAULT_SCENARIO: ScenarioId = 'skirmish';
@@ -240,6 +242,14 @@ export function createBoard(options: { seed?: number; scenario?: ScenarioId } = 
         terrain: null,
         searched: false,
       });
+    }
+  }
+  // Great Battle (odd rows): the middle row is split between the two armies.
+  if (scenario.rows % 2 === 1) {
+    const middle = Math.floor(scenario.rows / 2);
+    for (let col = 0; col < scenario.cols; col += 1) {
+      const cell = cells[middle * scenario.cols + col];
+      if (cell) cell.owner = col < scenario.cols / 2 ? 'de' : 'us';
     }
   }
   return {
@@ -657,7 +667,10 @@ export function firingHand(state: BoardState, attackerIndex: number, targetIndex
   else if (!attackerHigh && targetHigh) baseRange += 2;
   if (targetSpec.special === 'stug' && range === 2) baseRange += 1;
   const missRange = Math.max(0, baseRange - correctionFor(attacker, targetCell));
-  const missArmor = targetSpec.armor;
+  let missArmor = targetSpec.armor;
+  if (targetSpec.special === 'openTurret' && range === 1 && attackerHigh && !targetHigh) {
+    missArmor = Math.max(0, missArmor - 1);
+  }
   const hit = attackerSpec.firepower;
   return { missRange, missArmor, hit, total: missRange + missArmor + hit };
 }
@@ -692,7 +705,13 @@ export function canFireAt(state: BoardState, attackerIndex: number, targetIndex:
   const range = rangeBetween(attackerCell, targetCell);
   if (range < 1 || range > 2) return false;
   if (!hasLineOfSight(state, attackerIndex, targetIndex)) return false;
-  return !(UNIT_SPECS[target.spec].armor > UNIT_SPECS[attacker.spec].firepower && range > 1);
+  const attackerSpec = UNIT_SPECS[attacker.spec];
+  // StuG III: no rotating turret, after firing it may only fire at the same card or adjacent ones.
+  if (attackerSpec.special === 'stug' && attacker.lastTargetCell !== null && attacker.lastFireRound === state.round - 1) {
+    const previous = cellAt(state, attacker.lastTargetCell);
+    if (rangeBetween(previous, targetCell) > 1) return false;
+  }
+  return !(UNIT_SPECS[target.spec].armor > attackerSpec.firepower && range > 1);
 }
 
 export function fireAt(state: BoardState, attackerIndex: number): void {
@@ -718,10 +737,8 @@ export function fireAt(state: BoardState, attackerIndex: number): void {
   attacker.lastTargetCell = targetCell.index;
   attacker.lastTargetUid = target.uid;
   attacker.consecutive = rawPrevious + 1;
-  if (attackerSpec.kind === 'heavy') {
-    attacker.blocked = true;
-    attacker.lastFireRound = state.round;
-  }
+  attacker.lastFireRound = state.round;
+  if (attackerSpec.kind === 'heavy') attacker.blocked = true;
   state.shots += 1;
   state.log.push({
     kind: 'fire',

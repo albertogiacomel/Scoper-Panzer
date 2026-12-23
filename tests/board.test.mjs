@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  SCENARIOS,
   UNIT_ROSTER,
   UNIT_SPECS,
   applyMove,
@@ -427,6 +428,61 @@ test('the AI places its terrain cards on its own half', () => {
   const placed = state.cells.filter(cell => cell.terrain);
   assert.equal(placed.length, 2);
   assert.ok(placed.every(cell => cell.row >= 1 && cell.row <= state.rows / 2 - 1));
+});
+
+test('every scenario builds a full field and finishes a simulated battle', () => {
+  for (const id of ['skirmish', 'battle', 'greatBattle']) {
+    const state = createBoard({ seed: 3, scenario: id });
+    const scenario = SCENARIOS[id];
+    assert.equal(state.rows, scenario.rows);
+    assert.equal(state.cols, scenario.cols);
+    assert.equal(state.cells.length, scenario.rows * scenario.cols);
+    if (id === 'greatBattle') {
+      const middle = Math.floor(scenario.rows / 2);
+      const row = state.cells.slice(middle * scenario.cols, (middle + 1) * scenario.cols);
+      assert.equal(row.filter(cell => cell.owner === 'de').length, scenario.cols / 2);
+      assert.equal(row.filter(cell => cell.owner === 'us').length, scenario.cols / 2);
+    }
+    setSquad(state, 'us', autoSquad(state, 'us'));
+    setSquad(state, 'de', autoSquad(state, 'de'));
+    assert.ok(state.squads.us.length <= scenario.maxUnits);
+    deploySquad(state, 'us', state.squads.us.map((_, i) => (scenario.rows - 1) * scenario.cols + i));
+    deploySquad(state, 'de', state.squads.de.map((_, i) => i));
+    assert.equal(state.phase, 'playing');
+    let guard = 0;
+    while (state.phase === 'playing' && guard < 600) {
+      runAiTurn(state);
+      guard += 1;
+    }
+    assert.equal(state.phase, 'over', `${id} should finish`);
+  }
+});
+
+test('open turrets lose one armour when attacked from a hill at range 1', () => {
+  const state = setup({ us: ['hellcat'], de: ['panzer4'] }, 12);
+  const usCell = relocate(state, 20, 13);
+  const deCell = relocate(state, 0, 9);
+  assert.equal(firingHand(state, deCell, usCell).missArmor, 1);
+  cellAt(state, deCell).terrain = 'hill';
+  assert.equal(firingHand(state, deCell, usCell).missArmor, 0, 'hill attacker removes one armour card');
+  cellAt(state, usCell).terrain = 'hill';
+  assert.equal(firingHand(state, deCell, usCell).missArmor, 1, 'no reduction when the target is on high ground too');
+});
+
+test('StuG III keeps its firing angle after a shot', () => {
+  const state = setup({ us: ['sherman', 'stuart', 'bazooka'], de: ['stug3'] }, 13);
+  const stugCell = relocate(state, 0, 9);
+  const previous = relocate(state, 20, 13);
+  const far = relocate(state, 21, 15);
+  const near = relocate(state, 22, 14);
+  assert.equal(canFireAt(state, stugCell, previous), true);
+  const stug = cellAt(state, stugCell).unit;
+  assert.ok(stug);
+  stug.lastTargetCell = previous;
+  stug.lastFireRound = state.round - 1;
+  assert.equal(canFireAt(state, stugCell, previous), true, 'same card is always allowed');
+  assert.equal(canFireAt(state, stugCell, far), false, 'a card far from the previous target is blocked');
+  assert.equal(canFireAt(state, stugCell, near), true, 'a card adjacent to the previous target is allowed');
 });
 
 test('the roster matches the 9 cards per army of the rulebook', () => {

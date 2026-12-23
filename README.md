@@ -31,9 +31,10 @@ Regole:
 
 ## Regole originali (variante a carte)
 
-Dal menu iniziale **Gioca con le regole originali** apre **Battaglia nel bosco**: una griglia 6×4 di carte bosco (scenario Skirmish) contro un avversario AI, seguendo il regolamento di Scope Panzer (Juan A. Nácher, Draco Ideas).
+Dal menu iniziale **Gioca con le regole originali** apre **Battaglia nel bosco**: un campo di carte bosco contro un avversario AI, seguendo il regolamento di Scope Panzer (Juan A. Nácher, Draco Ideas).
 
-- **Squadriglia**: scegli fino a 4 unità americane entro 12 punti dal mazzo del regolamento (M9 Bazooka, M1 AT Gun, M3 Stuart, M18 Hellcat, M4 Sherman ×2, M36 Jackson, M4A3E2 Jumbo, M26 Pershing). Ogni carta ha corazza, potenza di fuoco e costo in punti.
+- **Scenari**: Skirmish 6×4 (12 punti, 4 unità), Battle 6×5 (16 punti, 5 unità), Great Battle 5×6 (20 punti, 6 unità, riga centrale divisa tra le armate). Si scelgono dai chip in alto prima di formare la squadriglia.
+- **Squadriglia**: scegli le unità americane entro i punti dello scenario dal mazzo del regolamento (M9 Bazooka, M1 AT Gun, M3 Stuart, M18 Hellcat, M4 Sherman ×2, M36 Jackson, M4A3E2 Jumbo, M26 Pershing). Ogni carta ha corazza, potenza di fuoco e costo in punti.
 - **Schieramento**: le unità partono nascoste nella tua riga di schieramento; puoi scambiare due carte prima di iniziare.
 - **Quadrati sovrapposti**: un quadrato è un qualsiasi gruppo 2×2 di carte, non una griglia fissa. Al fronte c'è sempre un quadrato conteso da esplorare, quindi il fronte può avanzare; clicca l'angolo in alto a sinistra per scegliere il quadrato esatto.
 - **Turni alternati** (inizia l'americano), una sola azione per turno:
@@ -43,8 +44,8 @@ Dal menu iniziale **Gioca con le regole originali** apre **Battaglia nel bosco**
 - **Tiro**: la mano si compone di 1 carta "mancato (gittata)" per esagono di distanza, 1 "mancato (corazza)" per punto corazza del bersaglio e 1 "colpo" per punto potenza di fuoco. Il difensore pesca una carta a caso: se è un colpo, l'unità è distrutta; il diario mostra la carta pescata.
 - **Terreno**: ogni armata pesca 2 carte dal mazzo del terreno (prato, collina, lago, montagna) e le schiera fuori dalle righe di schieramento. Prato e collina sono calpestabili, lago e montagna no: con il movimento un'unità può entrare nelle carte calpestabili, resta rivelata finché è lì e controlla l'area. Le alture bloccano la linea di vista e applicano i bonus di tiro del regolamento (1 sola carta miss gittata sparando dall'alto, +2 attaccando un'unità in altura).
 - **Vittoria**: distruggi tutte le unità nemiche oppure controlla l'intera riga di schieramento avversaria con almeno una tua unità presente.
-- Regole avanzate incluse: correzione del tiro sugli attacchi consecutivi, corazza superiore (contro bersagli con corazza maggiore della tua potenza si spara solo a gittata 1), classi leggero/medio/pesante (un pesante non si muove il turno dopo aver sparato), profilo basso dello StuG III.
-- **Adattamenti digitali dichiarati**: i valori delle carte (corazza 0-3, potenza 1-3, punti) sono bilanciati per questa variante perché il regolamento descrive le regole ma non stampa i valori; scenario Skirmish 6×4; avversario AI; pareggio al 60° round se la battaglia non si sblocca. Il terreno mantiene il controllo dell'area sottostante e semplifica le regole di scarto per uscire dalle carte terreno. Non incluse: attacchi di fianco e alle spalle, imboscate, torretta aperta.
+- Regole avanzate incluse: correzione del tiro sugli attacchi consecutivi, corazza superiore (contro bersagli con corazza maggiore della tua potenza si spara solo a gittata 1), classi leggero/medio/pesante (un pesante non si muove il turno dopo aver sparato), profilo basso e angolo di tiro ridotto dello StuG III, torretta aperta (M18/M36 perdono 1 corazza se colpiti da collina a gittata 1).
+- **Adattamenti digitali dichiarati**: i valori delle carte (corazza 0-3, potenza 1-3, punti) sono bilanciati per questa variante perché il regolamento descrive le regole ma non stampa i valori; avversario AI; pareggio al 60° round se la battaglia non si sblocca. Il terreno mantiene il controllo dell'area sottostante e semplifica le regole di scarto per uscire dalle carte terreno. Non incluse: attacchi di fianco e alle spalle, imboscate.
 - Il pulsante **Regole** dentro la battaglia riapre in ogni momento il riepilogo delle regole della variante (azioni, tiro, vittoria, adattamenti).
 
 ## Avvio e comandi
@@ -55,7 +56,7 @@ Requisiti: Node ≥ 22.18 e npm. Per il test browser serve Microsoft Edge instal
 npm install
 npm run dev          # build + server statico su http://127.0.0.1:4173
 npm run build        # verifica kit, tsc, copia statici in dist/, controllo sintassi e budget
-npm test             # build + 67 test unitari (simulazione, variante a carte, salvataggi, impostazioni, ambientazioni e server statico)
+npm test             # build + 71 test unitari (simulazione, variante a carte, salvataggi, impostazioni, ambientazioni e server statico)
 npm run test:browser # build + test end-to-end Edge headless con screenshot in artifacts/
 npm run test:live    # verifica il deploy pubblico https://panzer.giacomel.info/ con Edge headless
 npm run check:types  # solo tsc --noEmit

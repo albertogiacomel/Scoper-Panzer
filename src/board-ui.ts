@@ -35,6 +35,7 @@ import {
   type BoardState,
   type BoardUnit,
   type FiringHand,
+  type ScenarioId,
   type TerrainKind,
   type UnitId,
   type UnitSpec,
@@ -94,6 +95,12 @@ function arrowGlyph(fromRow: number, fromCol: number, toRow: number, toCol: numb
   if (dc === 0) return dr > 0 ? '↓' : '↑';
   if (dr > 0) return dc > 0 ? '↘' : '↙';
   return dc > 0 ? '↗' : '↖';
+}
+
+function scenarioKey(id: ScenarioId): string {
+  if (id === 'battle') return 'scenarioBattle';
+  if (id === 'greatBattle') return 'scenarioGreatBattle';
+  return 'scenarioSkirmish';
 }
 
 export class BoardController {
@@ -620,6 +627,15 @@ export class BoardController {
     if (!state) return;
     const scenario = SCENARIOS[state.scenario];
     const points = squadPoints(this.selection);
+    const scenarioRow = document.createElement('div');
+    scenarioRow.className = 'sp-board-chips';
+    for (const id of ['skirmish', 'battle', 'greatBattle'] as const) {
+      const chip = this.button(this.t(scenarioKey(id)), () => this.setScenario(id));
+      chip.classList.add('sp-board-chip');
+      if (state.scenario === id) chip.classList.add('is-selected');
+      scenarioRow.append(chip);
+    }
+    container.append(scenarioRow);
     container.append(
       this.note(this.t('boardSquadHint', { points: scenario.points, max: scenario.maxUnits })),
       this.note(this.t('boardSquadPoints', { points, max: scenario.points, units: this.selection.length, maxUnits: scenario.maxUnits })),
@@ -676,6 +692,15 @@ export class BoardController {
         this.render();
       }, { primary: true, disabled: this.selection.length === 0 || points > scenario.points }),
     );
+  }
+
+  private setScenario(id: ScenarioId): void {
+    const state = this.state;
+    if (!state || state.phase !== 'squad') return;
+    this.state = createBoard({ seed: state.seed, scenario: id });
+    this.selection = [];
+    this.sound('select');
+    this.render();
   }
 
   private renderTerrainStep(container: HTMLElement): void {
@@ -1221,6 +1246,9 @@ export class BoardController {
     return {
       open: this.openFlag,
       mode: this.mode,
+      scenario: state.scenario,
+      rows: state.rows,
+      cols: state.cols,
       phase: state.phase,
       turn: state.turn,
       round: state.round,

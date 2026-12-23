@@ -43,13 +43,16 @@ function bestAttacker(state: BoardState, targetIndex: number): number | null {
 }
 
 function chooseExplore(state: BoardState, army: Army, quadrants: readonly number[]): number {
+  const enemyRow = deploymentRow(state, otherArmy(army));
   let best = quadrants[0] ?? 0;
   let bestScore = Number.NEGATIVE_INFINITY;
   for (const quadrant of quadrants) {
     const cells = quadrantCells(state, quadrant).map(index => cellAt(state, index));
     const own = cells.filter(cell => cell.owner === army).length;
     const ownUnit = cells.some(cell => cell.unit?.army === army);
-    const score = own * 2 + (ownUnit ? 1 : 0) - quadrant * 0.01;
+    const anchorRow = cells[0]?.row ?? 0;
+    const push = state.rows - Math.abs(anchorRow - enemyRow);
+    const score = own * 2 + (ownUnit ? 1 : 0) + push * 1.5 - quadrant * 0.01;
     if (score > bestScore) {
       bestScore = score;
       best = quadrant;
