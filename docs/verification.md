@@ -8,13 +8,13 @@ Comando: `npm run build` (equivale a `node scripts/build.js`).
 
 ```
 PASS videogames-kit 0.3.0: 17 files verified (66682 bytes), source 5b7b3285fe33
-Build verified: 36 static files, 457420 bytes (15 app files), budget 600000 bytes
-  dist entrypoint: dist/index.html · sha256 b6b146a1e280941b
+Build verified: 36 static files, 468062 bytes (15 app files), budget 600000 bytes
+  dist entrypoint: dist/index.html · sha256 9934774d12a103e1
 ```
 
 - Il manifest vendorizzato (`vendor/videogames-kit/manifest.json`) corrisponde al commit `5b7b3285fe33108cfac38b8229b72ac12cba9f21` con `dirty: false`; ogni build esegue `node scripts/vendor-kit.js --check` e fallisce su hash, versione o file non gestiti.
 - `tsc -p tsconfig.json` in modalità strict con `noUncheckedIndexedAccess`, `NodeNext`, output `dist/js/`; ogni file `.js` di `dist/` passa `node --check`.
-- Budget statico: 457.420 byte su 600.000 (76,2%). `index.html` non carica risorse http(s) esterne; il controllo fallisce in caso contrario.
+- Budget statico: 468.062 byte su 600.000 (78,0%). `index.html` non carica risorse http(s) esterne; il controllo fallisce in caso contrario.
 - Ottimizzazione: `build.js` legge i file e verifica `node --check` in parallelo (pool limitato a 8 worker) invece che in sequenza; l'output è identico (stesso conteggio byte e sha256).
 - Texture dinamiche: il terreno è generato in tempo reale al primo uso e cachato per ambientazione/variante/tema (tile offscreen 512×512 con rumore fBm multi-ottava, landmark wrapped e dettagli, poi tiling con `drawImage`, più veloce di `createPattern` secondo le best practice raccolte); un sottile strato animato (motes) viene disegnato per frame. Benchmark E2E: ~0,48 ms/frame di render su 120 frame e ~3,1 ms per la generazione una tantum del tile.
 - Nessun file del kit è stato modificato: il limite `colorblind` dello `SettingsStore` del kit è risolto lato consumer in `src/settings.ts` (vedi punto 4).
@@ -44,7 +44,7 @@ Controlli superati:
 1. Boot: `window.__scoperReady` in ~0,2 s; titolo "Scope Panzer — svela i panzer nascosti"; overlay iniziale attivo; stato salvataggio `empty`; CTA "Inizia la missione" abilitata.
 2. Layout 1280×800: HUD 6 colonne uguali su 1 riga (scarto larghezze 0 px), nessun overflow orizzontale, nessun elemento oltre il viewport.
 3. Pannello Aiuto dal pulsante "Aiuto": dialog modale aperto, 5 card su 4 colonne di larghezza uguale, dialog dentro il viewport, nessun overflow; chiusura dal pulsante "Chiudi"; screenshot `01b-help-dialog.png`.
-3b. Variante a carte ("Gioca con le regole originali"): griglia 6×4 con 24 carte, squadriglia da 12 punti / 4 unità (Bazooka, Stuart, Hellcat, Sherman), dialog Regole con 6 sezioni, schieramento e avvio della battaglia col turno americano, unità tedesche nascoste; movimento con elenco dei 4 slot del quadrato, scambio di due carte e conferma, risposta dell'AI; esplorazione di un quadrato con movimento opzionale confermato e risposta dell'AI; 4 colonne e nessun overflow a 390 px; ritorno all'arcade dal pulsante Menu; screenshot `16-board.png`, `17-board-mobile.png`, `18-board-rules.png`, `19-board-move.png`.
+3b. Variante a carte ("Gioca con le regole originali"): griglia 6×4 con 24 carte, squadriglia da 12 punti / 4 unità (Bazooka, Stuart, Hellcat, Sherman), dialog Regole con 7 sezioni, schieramento e avvio della battaglia col turno americano, unità tedesche nascoste; facce carta con banda nome/punti, silhouette del veicolo e statistiche; movimento con elenco dei 4 slot del quadrato, scambio di due carte e conferma, risposta dell'AI; esplorazione di un quadrato con movimento opzionale confermato e risposta dell'AI; 4 colonne e nessun overflow a 390 px; ritorno all'arcade dal pulsante Menu; screenshot `16-board.png`, `17-board-mobile.png`, `18-board-rules.png`, `19-board-move.png`.
 4. Layout 390×844: HUD 2 colonne × 3 righe, nessun overflow.
 5. Layout 320×640: HUD 2 colonne × 3 righe, nessun overflow.
 6. Avvio partita: hp 4/4, ondata 1, 4 panzer in coda.
@@ -112,7 +112,7 @@ Data: 2026-12-23 (UTC).
 ### Cloudflare Pages
 
 - Progetto Pages: `scoper-panzer` (account Cloudflare `291702df...`, produzione `main`), sottodominio `scoper-panzer.pages.dev`.
-- Deploy: `wrangler@4.151.3 pages deploy dist --project-name=scoper-panzer --branch=main --commit-dirty=true` → ultimo deployment `https://9dd93c0a.scoper-panzer.pages.dev` (36 file totali, 4 caricati), stage `deploy` `success`. Il primo `test:live` subito dopo un deploy può andare in timeout per propagazione dell'edge; rieseguito con esito 5/5 (HTML e JS allineati).
+- Deploy: `wrangler@4.151.3 pages deploy dist --project-name=scoper-panzer --branch=main --commit-dirty=true` → ultimo deployment `https://b6e519e9.scoper-panzer.pages.dev` (36 file totali, 4 caricati), stage `deploy` `success`. Il primo `test:live` subito dopo un deploy può andare in timeout per propagazione dell'edge; rieseguito con esito 5/5 (HTML e JS allineati).
 - Verifica aggiuntiva sul dominio: `manifest.webmanifest` 200 `application/manifest+json`, `icon-192.png` e `icon-512.png` 200 `image/png`.
 - Dominio: `panzer.giacomel.info` collegato al progetto Pages (`status=active`, verifica `active`, validazione `active`); record DNS `CNAME panzer.giacomel.info → scoper-panzer.pages.dev`, `proxied=true`.
 - Regola firewall di zona `http_request_firewall_custom` "Block unconfigured wildcard hostnames": aggiunto `panzer.giacomel.info` all'allowlist degli host configurati (senza questa modifica il traffico su `panzer.giacomel.info` veniva bloccato con HTTP 403 "Sorry, you have been blocked").

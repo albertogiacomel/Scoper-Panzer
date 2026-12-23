@@ -34,8 +34,10 @@ import {
   type BoardLogEntry,
   type BoardState,
   type BoardUnit,
+  type FiringHand,
   type TerrainKind,
   type UnitId,
+  type UnitSpec,
 } from './board.js';
 import { placeAiTerrain, runAiTurn } from './board-ai.js';
 
@@ -74,6 +76,15 @@ function terrainLabelKey(kind: TerrainKind): string {
   if (kind === 'hill') return 'terrainHill';
   if (kind === 'lake') return 'terrainLake';
   return 'terrainMountain';
+}
+
+function artId(spec: UnitSpec): string {
+  if (spec.kind === 'infantry') return spec.id === 'atgun' || spec.id === 'pak40' ? 'sp-art-gun' : 'sp-art-infantry';
+  if (spec.special === 'stug') return 'sp-art-assault';
+  if (spec.special === 'openTurret') return 'sp-art-td';
+  if (spec.kind === 'heavy') return 'sp-art-heavy';
+  if (spec.kind === 'light') return 'sp-art-light';
+  return 'sp-art-medium';
 }
 
 export class BoardController {
@@ -313,38 +324,11 @@ export class BoardController {
       else if (movePreview?.has(cell.index)) unit = movePreview.get(cell.index) ?? null;
       const visible = unit !== null && (unit.army === PLAYER || unit.revealed);
       if (cell.terrain) {
-        button.classList.add('sp-bcell--terrain', `sp-terrain--${cell.terrain}`);
-        const emblem = document.createElement('span');
-        emblem.className = 'sp-bcell-emblem sp-bcell-emblem--corner';
-        emblem.textContent = cell.owner === 'us' ? '★' : '✚';
-        const terrainLabel = document.createElement('span');
-        terrainLabel.className = 'sp-bcell-terrain';
-        terrainLabel.textContent = this.t(terrainLabelKey(cell.terrain));
-        button.append(emblem, terrainLabel);
-        if (unit && visible) {
-          const name = document.createElement('span');
-          name.className = 'sp-bcell-name';
-          name.textContent = UNIT_SPECS[unit.spec].name;
-          const stats = document.createElement('span');
-          stats.className = 'sp-bcell-stats';
-          stats.textContent = `▲${UNIT_SPECS[unit.spec].armor} ✦${UNIT_SPECS[unit.spec].firepower}`;
-          button.append(name, stats);
-        }
+        this.renderTerrainFace(button, cell.terrain, cell.owner, visible ? unit : null);
       } else if (unit && visible) {
-        button.classList.add('sp-bcell--unit');
-        button.classList.add(`sp-bcell--${unit.army}`);
-        const name = document.createElement('span');
-        name.className = 'sp-bcell-name';
-        name.textContent = UNIT_SPECS[unit.spec].name;
-        const stats = document.createElement('span');
-        stats.className = 'sp-bcell-stats';
-        stats.textContent = `▲${UNIT_SPECS[unit.spec].armor} ✦${UNIT_SPECS[unit.spec].firepower}`;
-        button.append(name, stats);
+        this.renderUnitFace(button, unit);
       } else {
-        const emblem = document.createElement('span');
-        emblem.className = 'sp-bcell-emblem';
-        emblem.textContent = cell.owner === 'us' ? '★' : '✚';
-        button.append(emblem);
+        this.renderForestBack(button, cell.owner);
       }
       if (active.has(cell.index)) button.classList.add('is-active');
       if (this.aiTrace.includes(cell.index)) button.classList.add('is-last');
@@ -360,6 +344,74 @@ export class BoardController {
     this.options.grid.replaceChildren(...nodes);
   }
 
+  private unitArt(spec: UnitSpec): SVGSVGElement {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 48 28');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('focusable', 'false');
+    const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+    use.setAttribute('href', `#${artId(spec)}`);
+    svg.append(use);
+    return svg;
+  }
+
+  private statRow(spec: UnitSpec): HTMLElement {
+    const stats = document.createElement('span');
+    stats.className = 'sp-bcard-stats';
+    const armor = document.createElement('span');
+    armor.className = 'sp-bcard-stat sp-bcard-stat--armor';
+    armor.textContent = `▲${spec.armor}`;
+    const fire = document.createElement('span');
+    fire.className = 'sp-bcard-stat sp-bcard-stat--fire';
+    fire.textContent = `✦${spec.firepower}`;
+    stats.append(armor, fire);
+    return stats;
+  }
+
+  private renderUnitFace(button: HTMLButtonElement, unit: BoardUnit): void {
+    const spec = UNIT_SPECS[unit.spec];
+    button.classList.add('sp-bcell--unit', `sp-bcell--${unit.army}`, 'sp-bcard');
+    const band = document.createElement('span');
+    band.className = 'sp-bcard-band';
+    const name = document.createElement('span');
+    name.className = 'sp-bcard-name';
+    name.textContent = spec.short;
+    const points = document.createElement('span');
+    points.className = 'sp-bcard-points';
+    points.textContent = String(spec.points);
+    band.append(name, points);
+    const art = document.createElement('span');
+    art.className = 'sp-bcard-art';
+    art.setAttribute('aria-hidden', 'true');
+    art.append(this.unitArt(spec));
+    button.append(band, art, this.statRow(spec));
+  }
+
+  private renderTerrainFace(button: HTMLButtonElement, kind: TerrainKind, owner: Army, unit: BoardUnit | null): void {
+    button.classList.add('sp-bcell--terrain', `sp-terrain--${kind}`);
+    const emblem = document.createElement('span');
+    emblem.className = 'sp-bcell-emblem sp-bcell-emblem--corner';
+    emblem.textContent = owner === 'us' ? '★' : '✚';
+    const terrainLabel = document.createElement('span');
+    terrainLabel.className = 'sp-bcell-terrain';
+    terrainLabel.textContent = this.t(terrainLabelKey(kind));
+    button.append(emblem, terrainLabel);
+    if (unit) {
+      const name = document.createElement('span');
+      name.className = 'sp-bcard-name';
+      name.textContent = UNIT_SPECS[unit.spec].short;
+      button.append(name, this.statRow(UNIT_SPECS[unit.spec]));
+    }
+  }
+
+  private renderForestBack(button: HTMLButtonElement, owner: Army): void {
+    button.classList.add('sp-bforest');
+    const emblem = document.createElement('span');
+    emblem.className = 'sp-bcell-emblem sp-bforest-emblem';
+    emblem.textContent = owner === 'us' ? '★' : '✚';
+    button.append(emblem);
+  }
+
   private renderSquads(): void {
     const state = this.state;
     if (!state) return;
@@ -372,7 +424,14 @@ export class BoardController {
     for (const unit of state.squads.us) {
       const spec = UNIT_SPECS[unit.spec];
       const item = document.createElement('li');
-      item.textContent = `${spec.name} · ▲${spec.armor} ✦${spec.firepower} · ${unit.revealed ? this.t('boardRevealed') : this.t('boardHidden')}${unit.blocked ? ` · ${this.t('boardBlocked')}` : ''}`;
+      item.className = 'sp-board-squad-item';
+      const art = document.createElement('span');
+      art.className = 'sp-board-squad-art';
+      art.setAttribute('aria-hidden', 'true');
+      art.append(this.unitArt(spec));
+      const text = document.createElement('span');
+      text.textContent = `${spec.name} · ▲${spec.armor} ✦${spec.firepower} · ${unit.revealed ? this.t('boardRevealed') : this.t('boardHidden')}${unit.blocked ? ` · ${this.t('boardBlocked')}` : ''}`;
+      item.append(art, text);
       ownList.append(item);
     }
     if (state.squads.us.length === 0) {
@@ -389,7 +448,14 @@ export class BoardController {
       if (cell.unit?.army !== ENEMY || !cell.unit.revealed) continue;
       const spec = UNIT_SPECS[cell.unit.spec];
       const item = document.createElement('li');
-      item.textContent = `${spec.name} · ▲${spec.armor} ✦${spec.firepower} · ${this.cellCode(cell.row, cell.col)}`;
+      item.className = 'sp-board-squad-item';
+      const art = document.createElement('span');
+      art.className = 'sp-board-squad-art';
+      art.setAttribute('aria-hidden', 'true');
+      art.append(this.unitArt(spec));
+      const text = document.createElement('span');
+      text.textContent = `${spec.name} · ▲${spec.armor} ✦${spec.firepower} · ${this.cellCode(cell.row, cell.col)}`;
+      item.append(art, text);
       enemyList.append(item);
     }
     container.append(ownTitle, ownList, enemyTitle, enemyList);
@@ -693,9 +759,28 @@ export class BoardController {
         total: hand.total,
       })),
       this.note(this.t('boardFireOdds', { odds })),
+    );
+    this.renderFiringHand(container, hand);
+    container.append(
       this.button(this.t('boardFire'), () => this.fire(), { primary: true }),
       this.button(this.t('boardSkipFire'), () => this.skipFire()),
     );
+  }
+
+  private renderFiringHand(container: HTMLElement, hand: FiringHand): void {
+    const row = document.createElement('div');
+    row.className = 'sp-firing-hand';
+    const add = (count: number, kind: string, labelKey: string): void => {
+      if (count <= 0) return;
+      const chip = document.createElement('span');
+      chip.className = `sp-firing-card sp-firing-card--${kind}`;
+      chip.textContent = `${count}× ${this.t(labelKey)}`;
+      row.append(chip);
+    };
+    add(hand.hit, 'hit', 'boardCardHit');
+    add(hand.missRange, 'range', 'boardCardMissRange');
+    add(hand.missArmor, 'armor', 'boardCardMissArmor');
+    container.append(row);
   }
 
   private renderLog(): void {

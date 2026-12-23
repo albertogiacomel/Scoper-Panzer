@@ -60,6 +60,8 @@ export type UnitId =
 export interface UnitSpec {
   id: UnitId;
   name: string;
+  /** Compact label for the small card face. */
+  short: string;
   army: Army;
   armor: number;
   firepower: number;
@@ -72,22 +74,22 @@ export interface UnitSpec {
 // while the printed values live on the physical cards. Armour stays in 0..3 and
 // firepower in 1..3 so a firing hand never exceeds the 8-card firing deck.
 export const UNIT_SPECS: Record<UnitId, UnitSpec> = {
-  bazooka: { id: 'bazooka', name: 'M9 Bazooka', army: 'us', armor: 0, firepower: 2, points: 3, kind: 'infantry' },
-  atgun: { id: 'atgun', name: 'M1 AT Gun', army: 'us', armor: 0, firepower: 3, points: 5, kind: 'infantry' },
-  stuart: { id: 'stuart', name: 'M3 Stuart', army: 'us', armor: 1, firepower: 1, points: 2, kind: 'light' },
-  hellcat: { id: 'hellcat', name: 'M18 Hellcat', army: 'us', armor: 1, firepower: 3, points: 4, kind: 'light', special: 'openTurret' },
-  sherman: { id: 'sherman', name: 'M4 Sherman', army: 'us', armor: 2, firepower: 2, points: 3, kind: 'medium' },
-  jackson: { id: 'jackson', name: 'M36 Jackson', army: 'us', armor: 1, firepower: 3, points: 4, kind: 'light', special: 'openTurret' },
-  jumbo: { id: 'jumbo', name: 'M4A3E2 Jumbo', army: 'us', armor: 3, firepower: 2, points: 6, kind: 'heavy' },
-  pershing: { id: 'pershing', name: 'M26 Pershing', army: 'us', armor: 3, firepower: 3, points: 7, kind: 'heavy' },
-  panzerschreck: { id: 'panzerschreck', name: 'Panzerschreck', army: 'de', armor: 0, firepower: 2, points: 3, kind: 'infantry' },
-  pak40: { id: 'pak40', name: 'PaK 40', army: 'de', armor: 0, firepower: 3, points: 5, kind: 'infantry' },
-  panzer2: { id: 'panzer2', name: 'Panzer II', army: 'de', armor: 1, firepower: 1, points: 2, kind: 'light' },
-  panzer3: { id: 'panzer3', name: 'Panzer III', army: 'de', armor: 1, firepower: 2, points: 3, kind: 'light' },
-  panzer4: { id: 'panzer4', name: 'Panzer IV', army: 'de', armor: 2, firepower: 2, points: 3, kind: 'medium' },
-  stug3: { id: 'stug3', name: 'StuG III', army: 'de', armor: 2, firepower: 3, points: 4, kind: 'medium', special: 'stug' },
-  panther: { id: 'panther', name: 'PzV Panther', army: 'de', armor: 2, firepower: 3, points: 5, kind: 'medium' },
-  tiger: { id: 'tiger', name: 'PzVI Tiger', army: 'de', armor: 3, firepower: 3, points: 7, kind: 'heavy' },
+  bazooka: { id: 'bazooka', name: 'M9 Bazooka', short: 'Bazooka', army: 'us', armor: 0, firepower: 2, points: 3, kind: 'infantry' },
+  atgun: { id: 'atgun', name: 'M1 AT Gun', short: 'AT Gun', army: 'us', armor: 0, firepower: 3, points: 5, kind: 'infantry' },
+  stuart: { id: 'stuart', name: 'M3 Stuart', short: 'Stuart', army: 'us', armor: 1, firepower: 1, points: 2, kind: 'light' },
+  hellcat: { id: 'hellcat', name: 'M18 Hellcat', short: 'Hellcat', army: 'us', armor: 1, firepower: 3, points: 4, kind: 'light', special: 'openTurret' },
+  sherman: { id: 'sherman', name: 'M4 Sherman', short: 'Sherman', army: 'us', armor: 2, firepower: 2, points: 3, kind: 'medium' },
+  jackson: { id: 'jackson', name: 'M36 Jackson', short: 'Jackson', army: 'us', armor: 1, firepower: 3, points: 4, kind: 'light', special: 'openTurret' },
+  jumbo: { id: 'jumbo', name: 'M4A3E2 Jumbo', short: 'Jumbo', army: 'us', armor: 3, firepower: 2, points: 6, kind: 'heavy' },
+  pershing: { id: 'pershing', name: 'M26 Pershing', short: 'Pershing', army: 'us', armor: 3, firepower: 3, points: 7, kind: 'heavy' },
+  panzerschreck: { id: 'panzerschreck', name: 'Panzerschreck', short: 'Schreck', army: 'de', armor: 0, firepower: 2, points: 3, kind: 'infantry' },
+  pak40: { id: 'pak40', name: 'PaK 40', short: 'PaK 40', army: 'de', armor: 0, firepower: 3, points: 5, kind: 'infantry' },
+  panzer2: { id: 'panzer2', name: 'Panzer II', short: 'Pz II', army: 'de', armor: 1, firepower: 1, points: 2, kind: 'light' },
+  panzer3: { id: 'panzer3', name: 'Panzer III', short: 'Pz III', army: 'de', armor: 1, firepower: 2, points: 3, kind: 'light' },
+  panzer4: { id: 'panzer4', name: 'Panzer IV', short: 'Pz IV', army: 'de', armor: 2, firepower: 2, points: 3, kind: 'medium' },
+  stug3: { id: 'stug3', name: 'StuG III', short: 'StuG III', army: 'de', armor: 2, firepower: 3, points: 4, kind: 'medium', special: 'stug' },
+  panther: { id: 'panther', name: 'PzV Panther', short: 'Panther', army: 'de', armor: 2, firepower: 3, points: 5, kind: 'medium' },
+  tiger: { id: 'tiger', name: 'PzVI Tiger', short: 'Tiger', army: 'de', armor: 3, firepower: 3, points: 7, kind: 'heavy' },
 };
 
 // Exactly the 9 cards of each army from the rulebook components list.
