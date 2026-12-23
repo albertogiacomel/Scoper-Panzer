@@ -269,14 +269,11 @@ try {
   await page.locator('#board-actions .ag-button--primary').click(); // Schiera
   await page.waitForTimeout(120);
   const terrainStep = await boardSnapshot();
-  assert(terrainStep.terrainHand === 2 && terrainStep.terrain.length === 0, 'terrain should be drawn before placement');
+  assert(terrainStep.terrainHand === 1 && terrainStep.terrain.length === 0, 'terrain should be drawn before placement');
   await page.locator('#board-actions .sp-board-chip').first().click();
   await page.locator('#board-grid .sp-bcell.is-active').first().click();
-  const afterOneTerrain = await boardSnapshot();
-  assert(afterOneTerrain.terrainHand === 1 && afterOneTerrain.terrain.length === 1, 'one terrain card placed by hand');
-  await page.getByRole('button', { name: 'Piazza automaticamente' }).click();
   const afterTerrain = await boardSnapshot();
-  assert(afterTerrain.terrainHand === 0 && afterTerrain.terrain.length === 2, 'both terrain cards placed');
+  assert(afterTerrain.terrainHand === 0 && afterTerrain.terrain.length === 1, 'the terrain card is placed by hand');
   await page.locator('#board-actions .ag-button--primary').click(); // Schiera unità
   await page.waitForTimeout(120);
   await page.locator('#board-actions .ag-button--primary').click(); // Inizia la battaglia
@@ -284,7 +281,7 @@ try {
   const playing = await boardSnapshot();
   assert(playing.phase === 'playing' && playing.turn === 'us', `battle should start on the American turn (${playing.phase}/${playing.turn})`);
   assert(playing.playerSquad.length === 4 && playing.enemySquad.length >= 1, 'both squads should be deployed');
-  assert(playing.terrain.length === 4, `both armies should have placed 2 terrain cards, got ${playing.terrain.length}`);
+  assert(playing.terrain.length === 2, `both armies should have placed 1 terrain card, got ${playing.terrain.length}`);
   assert(
     playing.cells.filter(cell => cell.unit && cell.unit.army === 'de').every(cell => cell.unit.revealed === false),
     'German units start hidden',
@@ -387,6 +384,62 @@ try {
     'arcade panels should come back after leaving the board',
   );
   pass('board variant', `squad 12 pt, rules dialog, movement swap + confirm, exploration + AI answers, mobile 4 columns, board menu returns to arcade`);
+
+  // ---- 2c. Hotseat: two human players with hand-off screens ----------------
+  await page.click('#btn-start-hotseat');
+  await page.waitForTimeout(200);
+  let hotseat = await boardSnapshot();
+  assert(hotseat.open && hotseat.hotseat === true && hotseat.viewArmy === 'us', 'hotseat should start with the American setup');
+  for (const index of [0, 2, 3, 4]) await page.locator('#board-actions .sp-board-unit').nth(index).click();
+  await page.locator('#board-actions .ag-button--primary').click(); // Schiera
+  await page.waitForTimeout(120);
+  await page.locator('#board-actions .sp-board-chip').first().click();
+  await page.locator('#board-grid .sp-bcell.is-active').first().click();
+  await page.locator('#board-actions .ag-button--primary').click(); // Schiera unità
+  await page.waitForTimeout(120);
+  await page.locator('#board-actions .ag-button--primary').click(); // Inizia (deployment US)
+  await page.waitForTimeout(150);
+  hotseat = await boardSnapshot();
+  assert(!(await page.locator('#board-handoff').isHidden()), 'hand-off should cover the board after the American deployment');
+  assert(hotseat.setupArmy === 'de', 'setup should pass to the German player');
+  await page.click('#board-handoff-btn');
+  await page.waitForTimeout(150);
+  hotseat = await boardSnapshot();
+  assert(hotseat.viewArmy === 'de' && hotseat.mode === 'squad', 'the German player picks the squad next');
+  for (const index of [0, 2, 3]) await page.locator('#board-actions .sp-board-unit').nth(index).click();
+  await page.locator('#board-actions .ag-button--primary').click(); // Schiera
+  await page.waitForTimeout(120);
+  await page.locator('#board-actions .sp-board-chip').first().click();
+  await page.locator('#board-grid .sp-bcell.is-active').first().click();
+  await page.locator('#board-actions .ag-button--primary').click(); // Schiera unità
+  await page.waitForTimeout(120);
+  await page.locator('#board-actions .ag-button--primary').click(); // Inizia (deployment DE)
+  await page.waitForTimeout(150);
+  hotseat = await boardSnapshot();
+  assert(hotseat.phase === 'playing' && hotseat.turn === 'us', 'the battle starts after both deployments');
+  assert(!(await page.locator('#board-handoff').isHidden()), 'hand-off before the first turn');
+  await page.click('#board-handoff-btn');
+  await page.waitForTimeout(150);
+  // American turn: move, confirm, hand over to the German player.
+  await page.getByRole('button', { name: 'Movimento', exact: true }).click();
+  await page.locator('#board-grid .sp-bcell.is-active').first().click();
+  await page.waitForTimeout(120);
+  await page.locator('#board-actions .ag-button--primary').click(); // Conferma movimento
+  await page.waitForTimeout(150);
+  if ((await boardSnapshot()).pending === 'light') {
+    await page.getByRole('button', { name: 'Non sparare', exact: true }).click();
+    await page.waitForTimeout(150);
+  }
+  hotseat = await boardSnapshot();
+  assert(hotseat.turn === 'de' && hotseat.hotseat === true, 'hotseat alternates without any AI');
+  assert(!(await page.locator('#board-handoff').isHidden()), 'hand-off after the turn ends');
+  await page.click('#board-handoff-btn');
+  await page.waitForTimeout(150);
+  hotseat = await boardSnapshot();
+  assert(hotseat.viewArmy === 'de', 'the German player now sees the board');
+  await shot('21-board-hotseat.png');
+  await page.click('#board-menu');
+  await page.waitForTimeout(150);
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.waitForTimeout(120);

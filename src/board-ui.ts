@@ -14,6 +14,7 @@ import {
   declineFire,
   declineMove,
   deploySquad,
+  deploymentRow,
   drawTerrain,
   exploreQuadrant,
   fireAt,
@@ -22,6 +23,7 @@ import {
   isPassable,
   lightSearch,
   lightTargets,
+  otherArmy,
   passTurn,
   placeTerrain,
   quadrantAt,
@@ -65,6 +67,9 @@ export interface BoardControllerOptions {
   menu: HTMLButtonElement;
   rulesButton: HTMLButtonElement;
   rulesDialog: HTMLDialogElement;
+  handoff: HTMLElement;
+  handoffTitle: HTMLElement;
+  handoffButton: HTMLButtonElement;
   i18n: I18n;
   onExit: () => void;
   onSound?: (sound: BoardSound) => void;
@@ -122,6 +127,9 @@ export class BoardController {
   private openFlag = false;
   private resultAnnounced = false;
   private aiTrace: number[] = [];
+  private focusIndex = 0;
+  private hotseat = false;
+  private setupArmy: Army = 'us';
 
   constructor(options: BoardControllerOptions) {
     this.options = options;
@@ -131,18 +139,39 @@ export class BoardController {
       const index = Number(element.dataset.index);
       if (Number.isInteger(index)) this.onCellClick(index);
     });
+    options.grid.addEventListener('keydown', event => {
+      const moves: Record<string, [number, number]> = {
+        ArrowUp: [-1, 0],
+        ArrowDown: [1, 0],
+        ArrowLeft: [0, -1],
+        ArrowRight: [0, 1],
+      };
+      const delta = moves[event.key];
+      const state = this.state;
+      if (!delta || !state) return;
+      event.preventDefault();
+      const cell = cellAt(state, this.focusIndex);
+      const row = Math.min(state.rows - 1, Math.max(0, cell.row + delta[0]));
+      const col = Math.min(state.cols - 1, Math.max(0, cell.col + delta[1]));
+      this.focusIndex = row * state.cols + col;
+      this.render();
+      this.options.grid.querySelector<HTMLElement>(`[data-index="${this.focusIndex}"]`)?.focus();
+    });
     options.menu.addEventListener('click', () => this.options.onExit());
     options.resultMenu.addEventListener('click', () => this.options.onExit());
-    options.again.addEventListener('click', () => this.open());
+    options.again.addEventListener('click', () => this.open(undefined, { hotseat: this.hotseat }));
     options.rulesButton.addEventListener('click', () => options.rulesDialog.showModal());
+    options.handoffButton.addEventListener('click', () => this.acceptHandoff());
   }
 
   isOpen(): boolean {
     return this.openFlag;
   }
 
-  open(seed = Date.now() >>> 0): void {
+  open(seed = Date.now() >>> 0, options: { hotseat?: boolean } = {}): void {
     this.clearAiTimer();
+    this.hotseat = options.hotseat ?? false;
+    this.setupArmy = 'us';
     this.state = createBoard({ seed });
     this.selection = [];
     this.mode = 'squad';
@@ -152,10 +181,12 @@ export class BoardController {
     this.swap = null;
     this.attackerIndex = null;
     this.terrainChoice = 0;
+    this.focusIndex = 0;
     this.openFlag = true;
     this.resultAnnounced = false;
     this.aiTrace = [];
     this.options.panel.hidden = false;
+    this.options.handoff.hidden = true;
     this.options.result.hidden = true;
     this.render();
   }
@@ -192,6 +223,7 @@ export class BoardController {
     this.clearAiTimer();
     const state = this.state;
     if (!state || !this.openFlag) return;
+    if (this.hotseat) return;
     if (state.phase !== 'playing' || state.turn !== ENEMY || state.pending) return;
     this.aiTimer = window.setTimeout(() => {
       this.aiTimer = undefined;
@@ -257,7 +289,7 @@ export class BoardController {
     if (!state || this.mode !== 'deploy') return null;
     const preview = new Map<number, BoardUnit>();
     this.deployment.forEach((cellIndex, i) => {
-      const unit = state.squads.us[i];
+      const unit = state.squads[this.setupArmy][i];
       if (unit) preview.set(cellIndex, unit);
     });
     return preview;
@@ -285,7 +317,7 @@ export class BoardController {
     }
     const attackers: number[] = [];
     for (const cell of state.cells) {
-      if (cell.unit?.army !== PLAYER) continue;
+      if (cell.unit?.army !== this.viewArmy()) continue;
       if (canFireAt(state, cell.index, targetIndex)) attackers.push(cell.index);
     }
     return attackers;
@@ -301,7 +333,7 @@ export class BoardController {
       return active;
     }
     if (this.mode === 'terrain') {
-      if (state.terrainHands.us.length === 0) return active;
+      if (state.terrainHands[this.setupArmy].length === 0) return active;
       for (const cell of state.cells) {
         if (cell.row === 0 || cell.row === state.rows - 1) continue;
         if (cell.terrain || cell.unit) continue;
@@ -309,7 +341,7 @@ export class BoardController {
       }
       return active;
     }
-    if (state.phase !== 'playing' || state.turn !== PLAYER) return active;
+    if (state.phase !== 'playing' || state.turn !== this.viewArmy()) return active;
     const pending = state.pending;
     if (pending?.kind === 'light') {
       active.add(pending.lightIndex);
@@ -320,11 +352,11 @@ export class BoardController {
       active.add(pending.targetIndex);
       for (const index of this.attackersFor(pending.targetIndex)) active.add(index);
     } else if (this.armed === 'move') {
-      for (const q of availableActions(state, PLAYER).moveQuadrants) for (const index of quadrantCells(state, q)) active.add(index);
+      for (const q of availableActions(state, this.viewArmy()).moveQuadrants) for (const index of quadrantCells(state, q)) active.add(index);
     } else if (this.armed === 'explore') {
-      for (const q of availableActions(state, PLAYER).exploreQuadrants) for (const index of quadrantCells(state, q)) active.add(index);
+      for (const q of availableActions(state, this.viewArmy()).exploreQuadrants) for (const index of quadrantCells(state, q)) active.add(index);
     } else if (this.armed === 'search') {
-      for (const index of availableActions(state, PLAYER).searchTargets) active.add(index);
+      for (const index of availableActions(state, this.viewArmy()).searchTargets) active.add(index);
     }
     return active;
   }
@@ -332,6 +364,7 @@ export class BoardController {
   private renderGrid(): void {
     const state = this.state;
     if (!state) return;
+    if (this.focusIndex >= state.cells.length) this.focusIndex = 0;
     const active = this.activeCells();
     const reachable = this.reachableCells();
     const deployPreview = this.deploymentPreview();
@@ -341,6 +374,7 @@ export class BoardController {
       const button = document.createElement('button');
       button.type = 'button';
       button.dataset.index = String(cell.index);
+      button.tabIndex = cell.index === this.focusIndex ? 0 : -1;
       button.className = `sp-bcell sp-bcell--${cell.owner}`;
       button.setAttribute('role', 'gridcell');
       const coord = document.createElement('span');
@@ -350,7 +384,7 @@ export class BoardController {
       let unit = cell.unit;
       if (deployPreview?.has(cell.index)) unit = deployPreview.get(cell.index) ?? null;
       else if (movePreview?.has(cell.index)) unit = movePreview.get(cell.index) ?? null;
-      const visible = unit !== null && (unit.army === PLAYER || unit.revealed);
+      const visible = unit !== null && (unit.army === this.viewArmy() || unit.revealed);
       if (cell.terrain) {
         this.renderTerrainFace(button, cell.terrain, cell.owner, visible ? unit : null);
       } else if (unit && visible) {
@@ -452,13 +486,15 @@ export class BoardController {
   private renderSquads(): void {
     const state = this.state;
     if (!state) return;
+    const own = this.viewArmy();
+    const enemy = otherArmy(own);
     const container = this.options.squads;
     container.replaceChildren();
     const ownTitle = document.createElement('h3');
     ownTitle.textContent = this.t('boardYourSquad');
     const ownList = document.createElement('ul');
     ownList.className = 'sp-board-squad-list';
-    for (const unit of state.squads.us) {
+    for (const unit of state.squads[own]) {
       const spec = UNIT_SPECS[unit.spec];
       const item = document.createElement('li');
       item.className = 'sp-board-squad-item';
@@ -471,18 +507,18 @@ export class BoardController {
       item.append(art, text);
       ownList.append(item);
     }
-    if (state.squads.us.length === 0) {
+    if (state.squads[own].length === 0) {
       const item = document.createElement('li');
       item.textContent = this.t('boardNoUnits');
       ownList.append(item);
     }
     const enemyTitle = document.createElement('h3');
-    const enemyRemaining = state.squads.de.length;
+    const enemyRemaining = state.squads[enemy].length;
     enemyTitle.textContent = `${this.t('boardEnemySquad')} · ${this.t('boardEnemyCount', { n: enemyRemaining })}`;
     const enemyList = document.createElement('ul');
     enemyList.className = 'sp-board-squad-list';
     for (const cell of state.cells) {
-      if (cell.unit?.army !== ENEMY || !cell.unit.revealed) continue;
+      if (cell.unit?.army !== enemy || !cell.unit.revealed) continue;
       const spec = UNIT_SPECS[cell.unit.spec];
       const item = document.createElement('li');
       item.className = 'sp-board-squad-item';
@@ -527,7 +563,7 @@ export class BoardController {
     if (this.mode === 'deploy') {
       container.append(
         this.note(this.t('boardDeployHint')),
-        this.button(this.t('boardBegin'), () => this.beginBattle(), { primary: true }),
+        this.button(this.t('boardBegin'), () => this.finishDeployment(), { primary: true }),
         this.button(this.t('boardChangeSquad'), () => {
           this.mode = 'squad';
           this.deployment = [];
@@ -545,7 +581,7 @@ export class BoardController {
       container.append(this.note(this.t('boardBattleOver')));
       return;
     }
-    if (state.turn === ENEMY) {
+    if (state.turn !== this.viewArmy()) {
       container.append(this.note(this.t('boardEnemyThinking')));
       return;
     }
@@ -611,7 +647,7 @@ export class BoardController {
       }));
       return;
     }
-    const actions = availableActions(state, PLAYER);
+    const actions = availableActions(state, this.viewArmy());
     const hasAction = actions.moveQuadrants.length + actions.exploreQuadrants.length + actions.searchTargets.length > 0;
     container.append(
       this.button(this.t('boardMove'), () => {
@@ -686,11 +722,11 @@ export class BoardController {
     const list = document.createElement('div');
     list.className = 'sp-board-unit-list';
     const seen = new Set<UnitId>();
-    for (const id of UNIT_ROSTER.us) {
+    for (const id of UNIT_ROSTER[this.setupArmy]) {
       if (seen.has(id)) continue;
       seen.add(id);
       const spec = UNIT_SPECS[id];
-      const available = rosterCount('us', id);
+      const available = rosterCount(this.setupArmy, id);
       const selected = this.selection.filter(entry => entry === id).length;
       const disabled =
         selected >= available ||
@@ -708,13 +744,13 @@ export class BoardController {
       this.button(this.t('boardDeploy'), () => {
         const current = this.state;
         if (!current) return;
-        const result = setSquad(current, PLAYER, this.selection);
+        const result = setSquad(current, this.setupArmy, this.selection);
         if (!result.ok) {
           this.render();
           return;
         }
-        drawTerrain(current, PLAYER);
-        drawTerrain(current, ENEMY);
+        drawTerrain(current, this.setupArmy);
+        if (!this.hotseat) drawTerrain(current, ENEMY);
         this.mode = 'terrain';
         this.terrainChoice = 0;
         this.swap = null;
@@ -727,6 +763,7 @@ export class BoardController {
   private setScenario(id: ScenarioId): void {
     const state = this.state;
     if (!state || state.phase !== 'squad') return;
+    if (state.squads.us.length > 0 || state.squads.de.length > 0) return;
     this.state = createBoard({ seed: state.seed, scenario: id });
     this.selection = [];
     this.sound('select');
@@ -736,7 +773,7 @@ export class BoardController {
   private renderTerrainStep(container: HTMLElement): void {
     const state = this.state;
     if (!state) return;
-    const hand = state.terrainHands.us;
+    const hand = state.terrainHands[this.setupArmy];
     if (hand.length === 0) {
       container.append(
         this.note(this.t('boardTerrainDone')),
@@ -744,7 +781,7 @@ export class BoardController {
           const current = this.state;
           if (!current) return;
           this.mode = 'deploy';
-          const row = current.rows - 1;
+          const row = deploymentRow(current, this.setupArmy);
           this.deployment = this.selection.map((_, i) => row * current.cols + i);
           this.swap = null;
           this.render();
@@ -772,11 +809,11 @@ export class BoardController {
   private placePlayerTerrain(index: number): void {
     const state = this.state;
     if (!state) return;
-    const hand = state.terrainHands.us;
+    const hand = state.terrainHands[this.setupArmy];
     if (hand.length === 0) return;
     const cell = cellAt(state, index);
     if (cell.row === 0 || cell.row === state.rows - 1 || cell.terrain || cell.unit) return;
-    placeTerrain(state, PLAYER, Math.min(this.terrainChoice, hand.length - 1), index);
+    placeTerrain(state, this.setupArmy, Math.min(this.terrainChoice, hand.length - 1), index);
     this.terrainChoice = 0;
     this.sound('select');
     this.render();
@@ -785,12 +822,12 @@ export class BoardController {
   private autoPlacePlayerTerrain(): void {
     const state = this.state;
     if (!state) return;
-    while (state.terrainHands.us.length > 0) {
+    while (state.terrainHands[this.setupArmy].length > 0) {
       const cell = state.cells.find(
         candidate => candidate.row > 0 && candidate.row < state.rows - 1 && !candidate.terrain && !candidate.unit,
       );
       if (!cell) break;
-      placeTerrain(state, PLAYER, 0, cell.index);
+      placeTerrain(state, this.setupArmy, 0, cell.index);
     }
     this.terrainChoice = 0;
     this.render();
@@ -980,6 +1017,8 @@ export class BoardController {
   private onCellClick(index: number): void {
     const state = this.state;
     if (!state) return;
+    if (!this.options.handoff.hidden) return;
+    this.focusIndex = index;
     if (this.mode === 'deploy') {
       this.swapDeployment(index);
       return;
@@ -988,7 +1027,7 @@ export class BoardController {
       this.placePlayerTerrain(index);
       return;
     }
-    if (state.phase !== 'playing' || state.turn !== PLAYER) return;
+    if (state.phase !== 'playing' || state.turn !== this.viewArmy()) return;
     const pending = state.pending;
     if (pending?.kind === 'light') {
       if (!lightTargets(state, pending.lightIndex).includes(index)) return;
@@ -1010,7 +1049,7 @@ export class BoardController {
       return;
     }
     if (this.armed === 'move') {
-      const quadrant = this.pickQuadrant(index, availableActions(state, PLAYER).moveQuadrants);
+      const quadrant = this.pickQuadrant(index, availableActions(state, this.viewArmy()).moveQuadrants);
       if (quadrant === null) return;
       startMove(state, quadrant);
       this.armed = null;
@@ -1022,7 +1061,7 @@ export class BoardController {
       return;
     }
     if (this.armed === 'explore') {
-      const quadrant = this.pickQuadrant(index, availableActions(state, PLAYER).exploreQuadrants);
+      const quadrant = this.pickQuadrant(index, availableActions(state, this.viewArmy()).exploreQuadrants);
       if (quadrant === null) return;
       exploreQuadrant(state, quadrant);
       this.armed = null;
@@ -1035,7 +1074,7 @@ export class BoardController {
       return;
     }
     if (this.armed === 'search') {
-      if (!availableActions(state, PLAYER).searchTargets.includes(index)) return;
+      if (!availableActions(state, this.viewArmy()).searchTargets.includes(index)) return;
       searchCell(state, index);
       this.armed = null;
       this.attackerIndex = null;
@@ -1186,27 +1225,66 @@ export class BoardController {
     this.afterAction();
   }
 
-  private beginBattle(): void {
+  private finishDeployment(): void {
     const state = this.state;
     if (!state || this.mode !== 'deploy') return;
-    deploySquad(state, PLAYER, this.deployment);
-    const aiSquad = autoSquad(state, ENEMY);
-    setSquad(state, ENEMY, aiSquad);
-    placeAiTerrain(state);
-    const row = 0;
-    deploySquad(state, ENEMY, aiSquad.map((_, i) => row * state.cols + i));
-    this.mode = 'playing';
-    this.selection = [];
+    const army = this.setupArmy;
+    deploySquad(state, army, this.deployment);
     this.deployment = [];
     this.swap = null;
     this.sound('select');
+    if (this.hotseat) {
+      if (army === 'us') {
+        this.setupArmy = 'de';
+        this.selection = [];
+        this.mode = 'squad';
+        this.showHandoff('de');
+        this.render();
+        return;
+      }
+      this.mode = 'playing';
+      this.showHandoff(state.turn);
+      this.render();
+      return;
+    }
+    // Solo game: the computer picks its squad, terrain and deployment.
+    const aiSquad = autoSquad(state, ENEMY);
+    setSquad(state, ENEMY, aiSquad);
+    placeAiTerrain(state);
+    deploySquad(state, ENEMY, aiSquad.map((_, i) => i));
+    this.mode = 'playing';
+    this.selection = [];
     this.render();
   }
 
   private afterAction(): void {
     this.aiTrace = [];
     this.render();
+    if (this.hotseat) {
+      const state = this.state;
+      if (state && state.phase === 'playing' && state.pending === null) this.showHandoff(state.turn);
+      return;
+    }
     this.scheduleAi();
+  }
+
+  /** Army whose side of the table is shown: the human in solo, the active player in hotseat. */
+  private viewArmy(): Army {
+    if (!this.hotseat) return PLAYER;
+    const state = this.state;
+    if (state && state.phase === 'playing') return state.turn;
+    return this.setupArmy;
+  }
+
+  private showHandoff(army: Army): void {
+    this.options.handoffTitle.textContent = this.t(army === 'us' ? 'boardHandoffUs' : 'boardHandoffDe');
+    this.options.handoff.hidden = false;
+    this.options.handoffButton.focus();
+  }
+
+  private acceptHandoff(): void {
+    this.options.handoff.hidden = true;
+    this.render();
   }
 
   /** Debug/test helper: sets the battle up if needed and plays it to the end. */
@@ -1286,6 +1364,9 @@ export class BoardController {
     return {
       open: this.openFlag,
       mode: this.mode,
+      hotseat: this.hotseat,
+      setupArmy: this.setupArmy,
+      viewArmy: this.viewArmy(),
       scenario: state.scenario,
       rows: state.rows,
       cols: state.cols,

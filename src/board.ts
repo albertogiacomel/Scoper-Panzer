@@ -104,12 +104,14 @@ export interface Scenario {
   cols: number;
   points: number;
   maxUnits: number;
+  /** Terrain cards each army deploys: 1 in Skirmish, 2 in the larger battles. */
+  terrainCards: number;
 }
 
 export const SCENARIOS: Record<ScenarioId, Scenario> = {
-  skirmish: { id: 'skirmish', rows: 6, cols: 4, points: 12, maxUnits: 4 },
-  battle: { id: 'battle', rows: 6, cols: 5, points: 16, maxUnits: 5 },
-  greatBattle: { id: 'greatBattle', rows: 5, cols: 6, points: 20, maxUnits: 6 },
+  skirmish: { id: 'skirmish', rows: 6, cols: 4, points: 12, maxUnits: 4, terrainCards: 1 },
+  battle: { id: 'battle', rows: 6, cols: 5, points: 16, maxUnits: 5, terrainCards: 2 },
+  greatBattle: { id: 'greatBattle', rows: 5, cols: 6, points: 20, maxUnits: 6, terrainCards: 2 },
 };
 
 export const DEFAULT_SCENARIO: ScenarioId = 'skirmish';
@@ -447,7 +449,8 @@ export function drawTerrain(state: BoardState, army: Army): TerrainKind[] {
   if (state.terrainDrawn[army]) return state.terrainHands[army];
   state.terrainDrawn[army] = true;
   const hand: TerrainKind[] = [];
-  for (let i = 0; i < 2; i += 1) {
+  const count = SCENARIOS[state.scenario].terrainCards;
+  for (let i = 0; i < count; i += 1) {
     if (state.terrainDeck.length === 0) break;
     const index = Math.floor(rand(state) * state.terrainDeck.length);
     const [card] = state.terrainDeck.splice(index, 1);

@@ -110,6 +110,7 @@ function boot(): void {
   const btnHelp = must<HTMLButtonElement>('btn-help');
   const helpDialog = must<HTMLDialogElement>('help-dialog');
   const btnStartBoard = must<HTMLButtonElement>('btn-start-board');
+  const btnStartHotseat = must<HTMLButtonElement>('btn-start-hotseat');
   const hudPanel = must<HTMLElement>('hud-panel');
   const stagePanel = must<HTMLElement>('stage-panel');
   const boardPanel = must<HTMLElement>('board-panel');
@@ -128,6 +129,9 @@ function boot(): void {
   const boardStatus = must<HTMLElement>('board-status');
   const boardRulesBtn = must<HTMLButtonElement>('board-rules-btn');
   const boardRulesDialog = must<HTMLDialogElement>('board-rules');
+  const boardHandoff = must<HTMLElement>('board-handoff');
+  const boardHandoffTitle = must<HTMLElement>('board-handoff-title');
+  const boardHandoffBtn = must<HTMLButtonElement>('board-handoff-btn');
 
   const initialLanguage: Language = settings.getSnapshot().language === 'en' ? 'en' : 'it';
   const i18n = new I18n(STRINGS, { language: initialLanguage, fallback: 'it' });
@@ -654,7 +658,7 @@ function boot(): void {
     btnStart.focus({ preventScroll: true });
   }
 
-  function enterBoardMode(seed?: number): void {
+  function enterBoardMode(seed?: number, hotseat = false): void {
     if (!board) return;
     hideBanner();
     loop.stop();
@@ -664,7 +668,7 @@ function boot(): void {
     hudPanel.hidden = true;
     stagePanel.hidden = true;
     boardPanel.hidden = false;
-    board.open(seed);
+    board.open(seed, { hotseat });
     boardMenu.focus({ preventScroll: true });
   }
 
@@ -755,6 +759,9 @@ function boot(): void {
     menu: boardMenu,
     rulesButton: boardRulesBtn,
     rulesDialog: boardRulesDialog,
+    handoff: boardHandoff,
+    handoffTitle: boardHandoffTitle,
+    handoffButton: boardHandoffBtn,
     i18n,
     onExit: () => exitBoardMode(),
     onSound: sound => {
@@ -815,6 +822,7 @@ function boot(): void {
   // ---- Buttons -----------------------------------------------------------
   btnStart.addEventListener('click', () => beginRun());
   btnStartBoard.addEventListener('click', () => enterBoardMode());
+  btnStartHotseat.addEventListener('click', () => enterBoardMode(undefined, true));
   btnRetry.addEventListener('click', () => beginRun());
   btnRestart.addEventListener('click', () => beginRun());
   btnResume.addEventListener('click', () => {

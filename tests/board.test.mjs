@@ -333,13 +333,15 @@ test('terrain cards are drawn once per army from the shared deck', () => {
   const a = createBoard({ seed: 5 });
   const b = createBoard({ seed: 5 });
   const handA = drawTerrain(a, 'us');
-  assert.equal(handA.length, 2);
+  assert.equal(handA.length, SCENARIOS.skirmish.terrainCards);
   assert.deepEqual(handA, drawTerrain(b, 'us'), 'same seed, same draw');
-  assert.equal(a.terrainDeck.length, 6);
+  assert.equal(a.terrainDeck.length, 8 - SCENARIOS.skirmish.terrainCards);
   assert.deepEqual(drawTerrain(a, 'us'), handA, 'no redraw');
-  assert.equal(a.terrainDeck.length, 6);
-  assert.equal(drawTerrain(a, 'de').length, 2);
-  assert.equal(a.terrainDeck.length, 4);
+  assert.equal(a.terrainDeck.length, 8 - SCENARIOS.skirmish.terrainCards);
+  assert.equal(drawTerrain(a, 'de').length, SCENARIOS.skirmish.terrainCards);
+  assert.equal(a.terrainDeck.length, 8 - SCENARIOS.skirmish.terrainCards * 2);
+  const battle = createBoard({ seed: 5, scenario: 'battle' });
+  assert.equal(drawTerrain(battle, 'us').length, 2);
 });
 
 test('terrain placement replaces a forest card outside the deployment rows', () => {
@@ -351,7 +353,7 @@ test('terrain placement replaces a forest card outside the deployment rows', () 
   assert.throws(() => placeTerrain(state, 'us', 0, 20), /schieramento/);
   placeTerrain(state, 'us', 0, 8);
   assert.equal(cellAt(state, 8).terrain, card);
-  assert.equal(state.terrainHands.us.length, 1);
+  assert.equal(state.terrainHands.us.length, 0);
   assert.throws(() => placeTerrain(state, 'us', 0, 8), /terreno/);
 });
 
@@ -428,7 +430,7 @@ test('the AI places its terrain cards on its own half', () => {
   placeAiTerrain(state);
   assert.equal(state.terrainHands.de.length, 0);
   const placed = state.cells.filter(cell => cell.terrain);
-  assert.equal(placed.length, 2);
+  assert.equal(placed.length, SCENARIOS.skirmish.terrainCards);
   assert.ok(placed.every(cell => cell.row >= 1 && cell.row <= state.rows / 2 - 1));
 });
 

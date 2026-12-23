@@ -110,6 +110,9 @@
                     <button id="btn-start-board" class="ag-button sp-cta-secondary" type="button" data-i18n="boardStart">
                       Gioca con le regole originali
                     </button>
+                    <button id="btn-start-hotseat" class="ag-button sp-cta-secondary" type="button" data-i18n="boardStartHotseat">
+                      Due giocatori
+                    </button>
                     <p id="start-save" class="sp-save-note">I record verranno salvati dopo la prima partita.</p>
                     <p id="boot-error" class="sp-error" role="alert" hidden></p>
                   </div>
@@ -275,6 +278,12 @@
                 <ol id="board-log" class="sp-board-log" role="log" aria-live="polite"></ol>
               </aside>
             </div>
+            <div id="board-handoff" class="sp-board-handoff" hidden>
+              <p class="sp-card-kicker" data-i18n="boardHandoffKicker">CAMBIO DI GIOCATORE</p>
+              <h3 id="board-handoff-title" class="sp-card-title">Passa al giocatore tedesco</h3>
+              <p class="sp-card-lead" data-i18n="boardHandoffLead">Consegna il dispositivo e non guardare il campo finché non sei pronto.</p>
+              <button id="board-handoff-btn" class="ag-button ag-button--primary" type="button" data-i18n="boardHandoffReady">Sono pronto</button>
+            </div>
             <div id="board-result" class="sp-board-result" role="dialog" aria-labelledby="board-result-title" hidden>
               <h3 id="board-result-title" class="sp-card-title">Vittoria americana</h3>
               <p id="board-result-reason" class="sp-card-lead"></p>
@@ -389,11 +398,11 @@
                 <h3 data-i18n="boardRulesTerrainTitle">Carte terreno</h3>
                 <p data-i18n="boardRulesTerrain">
                   Prato: pianura, calpestabile. Collina: altura, calpestabile. Lago: pianura, non calpestabile.
-                  Montagna: altura, non calpestabile. Ogni armata pesca 2 carte dal mazzo del terreno e le schiera fuori
-                  dalle righe di schieramento. Le unità possono entrare con il movimento nelle carte calpestabili:
-                  restano rivelate finché sono lì e prendono il controllo dell'area. Le alture bloccano la linea di
-                  vista: sparando dall'alto si ha 1 sola carta miss gittata, attaccando un'unità in altura se ne
-                  aggiungono 2.
+                  Montagna: altura, non calpestabile. Ogni armata pesca 1 carta terreno (Skirmish) o 2 (Battle/Great
+                  Battle) dal mazzo e le schiera fuori dalle righe di schieramento. Le unità possono entrare con il
+                  movimento nelle carte calpestabili: restano rivelate finché sono lì e prendono il controllo dell'area.
+                  Le alture bloccano la linea di vista: sparando dall'alto si ha 1 sola carta miss gittata, attaccando
+                  un'unità in altura se ne aggiungono 2.
                 </p>
               </article>
               <article class="sp-guide-card">
