@@ -16,7 +16,9 @@ import {
   firingHand,
   passTurn,
   quadrantCells,
-  quadrantOf,
+  quadrantAt,
+  quadrantCount,
+  quadrantsContaining,
   searchCell,
   setSquad,
   squadPoints,
@@ -69,13 +71,17 @@ test('createBoard builds a 6x4 skirmish field with half rows per army', () => {
   });
 });
 
-test('quadrants tile the field in 2x2 groups', () => {
+test('quadrants are any overlapping 2x2 group', () => {
   const state = createBoard({ seed: 1 });
+  assert.equal(quadrantCount(state), (6 - 1) * (4 - 1));
   assert.deepEqual(quadrantCells(state, 0), [0, 1, 4, 5]);
-  assert.deepEqual(quadrantCells(state, 4), [16, 17, 20, 21]);
-  assert.equal(quadrantOf(state, 0), 0);
-  assert.equal(quadrantOf(state, 5), 0);
-  assert.equal(quadrantOf(state, 21), 4);
+  assert.deepEqual(quadrantCells(state, 4), [5, 6, 9, 10]);
+  assert.deepEqual(quadrantCells(state, 12), [16, 17, 20, 21]);
+  assert.equal(quadrantAt(state, 0), 0);
+  assert.equal(quadrantAt(state, 5), 4);
+  assert.equal(quadrantAt(state, 21), 13);
+  assert.deepEqual(quadrantsContaining(state, 5), [0, 1, 3, 4]);
+  assert.equal(quadrantsContaining(state, 0).length, 1);
 });
 
 test('squad validation enforces roster, points and unit cap', () => {
@@ -115,7 +121,7 @@ test('deploying both squads starts the battle with the Americans', () => {
 
 test('movement reshuffles a fully controlled quadrant, hides units and ends the turn', () => {
   const state = setup();
-  const quadrant = 4;
+  const quadrant = 12;
   const cells = quadrantCells(state, quadrant);
   const unitCell = cells.find(index => cellAt(state, index).unit);
   assert.ok(unitCell !== undefined);
@@ -141,7 +147,7 @@ test('movement rejects quadrants you do not control', () => {
 
 test('a blocked heavy tank cannot be moved but the rest of the quadrant can', () => {
   const state = setup();
-  const quadrant = 4;
+  const quadrant = 12;
   const cells = quadrantCells(state, quadrant);
   const unitCell = cells.find(index => cellAt(state, index).unit);
   assert.ok(unitCell !== undefined);
@@ -168,7 +174,7 @@ test('a heavy block clears on the first turn it does not fire', () => {
 
 test('exploring an empty quadrant captures it and offers an optional move', () => {
   const state = setup();
-  const quadrant = 2; // rows 2-3: German above, American below
+  const quadrant = 6; // rows 2-3: German above, American below
   exploreQuadrant(state, quadrant);
   assert.ok(quadrantCells(state, quadrant).every(index => cellAt(state, index).owner === 'us'));
   assert.equal(state.pending?.kind, 'move');
@@ -179,7 +185,7 @@ test('exploring an empty quadrant captures it and offers an optional move', () =
 
 test('exploring a quadrant with a hidden enemy reveals it and ends the action', () => {
   const state = setup();
-  const quadrant = 2;
+  const quadrant = 6;
   const enemyCell = quadrantCells(state, quadrant).find(index => cellAt(state, index).owner === 'de');
   assert.ok(enemyCell !== undefined);
   const enemy = state.squads.de[0];

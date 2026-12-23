@@ -244,25 +244,39 @@ export function deploymentRow(state: BoardState, army: Army): number {
 }
 
 export function quadrantCount(state: BoardState): number {
-  return (state.rows / 2) * (state.cols / 2);
+  return (state.rows - 1) * (state.cols - 1);
 }
 
-export function quadrantOf(state: BoardState, index: number): number {
-  const cell = cellAt(state, index);
-  return Math.floor(cell.row / 2) * (state.cols / 2) + Math.floor(cell.col / 2);
-}
-
+/**
+ * Any 2x2 group of cards is a quadrant (the rulebook says "any quadrant, group of
+ * 2x2 cards"), so quadrants overlap: a 6x4 field has 5x3 = 15 of them.
+ */
 export function quadrantCells(state: BoardState, quadrant: number): number[] {
-  const perRow = state.cols / 2;
-  const qRow = Math.floor(quadrant / perRow);
-  const qCol = quadrant % perRow;
-  const cells: number[] = [];
-  for (let dr = 0; dr < 2; dr += 1) {
-    for (let dc = 0; dc < 2; dc += 1) {
-      cells.push((qRow * 2 + dr) * state.cols + (qCol * 2 + dc));
+  const perRow = state.cols - 1;
+  const anchorRow = Math.floor(quadrant / perRow);
+  const anchorCol = quadrant % perRow;
+  const top = anchorRow * state.cols + anchorCol;
+  return [top, top + 1, top + state.cols, top + state.cols + 1];
+}
+
+/** Quadrant anchored exactly on this cell (clamped inside the field). */
+export function quadrantAt(state: BoardState, index: number): number {
+  const cell = cellAt(state, index);
+  const row = Math.min(cell.row, state.rows - 2);
+  const col = Math.min(cell.col, state.cols - 2);
+  return row * (state.cols - 1) + col;
+}
+
+/** Every quadrant that contains the cell. */
+export function quadrantsContaining(state: BoardState, index: number): number[] {
+  const cell = cellAt(state, index);
+  const result: number[] = [];
+  for (let row = Math.max(0, cell.row - 1); row <= Math.min(cell.row, state.rows - 2); row += 1) {
+    for (let col = Math.max(0, cell.col - 1); col <= Math.min(cell.col, state.cols - 2); col += 1) {
+      result.push(row * (state.cols - 1) + col);
     }
   }
-  return cells;
+  return result;
 }
 
 export function rosterCount(army: Army, id: UnitId): number {

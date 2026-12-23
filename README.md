@@ -35,6 +35,7 @@ Dal menu iniziale **Gioca con le regole originali** apre **Battaglia nel bosco**
 
 - **Squadriglia**: scegli fino a 4 unità americane entro 12 punti dal mazzo del regolamento (M9 Bazooka, M1 AT Gun, M3 Stuart, M18 Hellcat, M4 Sherman ×2, M36 Jackson, M4A3E2 Jumbo, M26 Pershing). Ogni carta ha corazza, potenza di fuoco e costo in punti.
 - **Schieramento**: le unità partono nascoste nella tua riga di schieramento; puoi scambiare due carte prima di iniziare.
+- **Quadrati sovrapposti**: un quadrato è un qualsiasi gruppo 2×2 di carte, non una griglia fissa. Al fronte c'è sempre un quadrato conteso da esplorare, quindi il fronte può avanzare; clicca l'angolo in alto a sinistra per scegliere il quadrato esatto.
 - **Turni alternati** (inizia l'americano), una sola azione per turno:
   - **Movimento** in un quadrato 2×2 che controlli completamente: riorganizzi le carte e nascondi di nuovo le tue unità.
   - **Esplorazione** di un quadrato conteso: scopri le carte nemiche; se non ci sono unità nemiche conquisti il quadrato e puoi riorganizzarlo subito.

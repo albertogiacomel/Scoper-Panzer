@@ -19,8 +19,9 @@ import {
   firingHand,
   hitChance,
   passTurn,
+  quadrantAt,
   quadrantCells,
-  quadrantOf,
+  quadrantsContaining,
   rosterCount,
   searchCell,
   setSquad,
@@ -642,6 +643,35 @@ export class BoardController {
 
   // ---- Interactions ------------------------------------------------------
 
+  /**
+   * Quadrants overlap, so a click can belong to several legal 2x2 groups. Prefer
+   * the group anchored on the clicked cell (click the top-left corner to be exact),
+   * otherwise the nearest anchor.
+   */
+  private pickQuadrant(index: number, valid: readonly number[]): number | null {
+    const state = this.state;
+    if (!state) return null;
+    const candidates = quadrantsContaining(state, index).filter(quadrant => valid.includes(quadrant));
+    const first = candidates[0];
+    if (first === undefined) return null;
+    const anchor = quadrantAt(state, index);
+    if (candidates.includes(anchor)) return anchor;
+    const cell = cellAt(state, index);
+    let best: number = first;
+    let bestDistance = Number.POSITIVE_INFINITY;
+    for (const quadrant of candidates) {
+      const topLeft = quadrantCells(state, quadrant)[0];
+      if (topLeft === undefined) continue;
+      const anchorCell = cellAt(state, topLeft);
+      const distance = Math.abs(anchorCell.row - cell.row) + Math.abs(anchorCell.col - cell.col);
+      if (distance < bestDistance || (distance === bestDistance && quadrant < best)) {
+        bestDistance = distance;
+        best = quadrant;
+      }
+    }
+    return best;
+  }
+
   private onCellClick(index: number): void {
     const state = this.state;
     if (!state) return;
@@ -663,8 +693,8 @@ export class BoardController {
       return;
     }
     if (this.armed === 'move') {
-      const quadrant = quadrantOf(state, index);
-      if (!availableActions(state, PLAYER).moveQuadrants.includes(quadrant)) return;
+      const quadrant = this.pickQuadrant(index, availableActions(state, PLAYER).moveQuadrants);
+      if (quadrant === null) return;
       startMove(state, quadrant);
       this.armed = null;
       this.swap = null;
@@ -674,8 +704,8 @@ export class BoardController {
       return;
     }
     if (this.armed === 'explore') {
-      const quadrant = quadrantOf(state, index);
-      if (!availableActions(state, PLAYER).exploreQuadrants.includes(quadrant)) return;
+      const quadrant = this.pickQuadrant(index, availableActions(state, PLAYER).exploreQuadrants);
+      if (quadrant === null) return;
       exploreQuadrant(state, quadrant);
       this.armed = null;
       this.swap = null;

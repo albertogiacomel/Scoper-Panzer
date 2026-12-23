@@ -110,8 +110,8 @@ export const STRINGS: Record<Language, Record<string, string>> = {
     boardExplore: 'Esplorazione',
     boardSearch: 'Cerca bersaglio',
     boardPass: 'Passa',
-    boardPickQuadrant: 'Movimento: scegli un quadrato che controlli tutto (senza unità nemiche).',
-    boardPickExplore: 'Esplorazione: scegli un quadrato con carte tue e nemiche.',
+    boardPickQuadrant: 'Movimento: scegli un quadrato che controlli tutto (senza unità nemiche). Clicca l\'angolo in alto a sinistra del quadrato.',
+    boardPickExplore: 'Esplorazione: scegli un quadrato con carte tue e nemiche. Clicca l\'angolo in alto a sinistra del quadrato.',
     boardPickSearch: 'Cerca bersaglio: scegli una carta nemica entro 2 carte (anche in diagonale) da una tua carta.',
     boardMoveHint: 'Scambia due carte del quadrato per riposizionarle: le tue unità torneranno nascoste. Poi conferma.',
     boardMoveEmpty: 'In questo quadrato non ci sono unità: scambi solo carte bosco.',
@@ -157,7 +157,7 @@ export const STRINGS: Record<Language, Record<string, string>> = {
     boardRulesTitle: 'Come si gioca · regole originali',
     boardRulesGoalTitle: 'Scopo e campo',
     boardRulesGoal:
-      "Sei gli Americani: la tua squadriglia parte nella riga in basso, il nemico (AI) in alto. Vinci se distruggi tutte le unità nemiche o se controlli l'intera riga di schieramento avversaria con almeno una tua unità. Il campo è una griglia 6×4 di carte bosco: il simbolo (★ americano, ✚ tedesco) indica chi controlla la carta. Un quadrato è un gruppo 2×2 di carte.",
+      "Sei gli Americani: la tua squadriglia parte nella riga in basso, il nemico (AI) in alto. Vinci se distruggi tutte le unità nemiche o se controlli l'intera riga di schieramento avversaria con almeno una tua unità. Il campo è una griglia 6×4 di carte bosco: il simbolo (★ americano, ✚ tedesco) indica chi controlla la carta. Un quadrato è un qualsiasi gruppo 2×2 di carte, anche sovrapposto.",
     boardRulesActionsTitle: "Un'azione per turno",
     boardRulesActions:
       "Inizia l'americano, poi ci si alterna. Scegli una sola azione. Movimento: in un quadrato che controlli tutto scambi le 4 carte e nascondi le tue unità. Esplorazione: in un quadrato conteso scopri le carte nemiche; se non ci sono unità conquisti il quadrato e puoi riorganizzarlo subito, se le trovi l'azione finisce. Cerca bersaglio: scegli una carta nemica entro 2 carte (anche in diagonale) da una tua carta; se c'è un'unità la riveli e puoi spararle.",
@@ -172,7 +172,7 @@ export const STRINGS: Record<Language, Record<string, string>> = {
       "I valori delle carte sono bilanciati per questa variante (il regolamento non stampa i valori), si gioca lo scenario Skirmish 6×4 contro l'AI e al 60° round senza vittoria la partita è patta. Non incluse: terreno e altura, linea di vista, fianco e retro, imboscate.",
     boardRulesTipsTitle: "Come muoversi nell'interfaccia",
     boardRulesTips:
-      "Premi un'azione e poi clicca una carta evidenziata. Nel movimento clicca due carte del quadrato per scambiarle (o usa Ruota) e conferma. In esplorazione, dopo la conquista, puoi riorganizzare il quadrato o saltare. Nel tiro scegli il carro evidenziato e poi Spara.",
+      "Premi un'azione e poi clicca una carta evidenziata. Per scegliere un quadrato clicca il suo angolo in alto a sinistra (i quadrati possono sovrapporsi). Nel movimento clicca due carte del quadrato per scambiarle (o usa Ruota) e conferma. In esplorazione, dopo la conquista, puoi riorganizzare il quadrato o saltare. Nel tiro scegli il carro evidenziato e poi Spara.",
   },
   en: {
     documentTitle: 'Scope Panzer — uncover the hidden panzers',
@@ -281,8 +281,8 @@ export const STRINGS: Record<Language, Record<string, string>> = {
     boardExplore: 'Exploration',
     boardSearch: 'Search target',
     boardPass: 'Pass',
-    boardPickQuadrant: 'Movement: pick a quadrant you fully control (no enemy units).',
-    boardPickExplore: 'Exploration: pick a quadrant with both your and enemy cards.',
+    boardPickQuadrant: 'Movement: pick a quadrant you fully control (no enemy units). Click the top-left corner of the quadrant.',
+    boardPickExplore: 'Exploration: pick a quadrant with both your and enemy cards. Click the top-left corner of the quadrant.',
     boardPickSearch: 'Search target: pick an enemy card within 2 cards (diagonals included) of one of yours.',
     boardMoveHint: 'Swap two cards of the quadrant to reposition them: your units go hidden again. Then confirm.',
     boardMoveEmpty: 'No units in this quadrant: you are only swapping forest cards.',
@@ -328,7 +328,7 @@ export const STRINGS: Record<Language, Record<string, string>> = {
     boardRulesTitle: 'How to play · original rules',
     boardRulesGoalTitle: 'Goal and field',
     boardRulesGoal:
-      'You are the Americans: your squad starts in the bottom row, the enemy (AI) in the top one. Win by destroying every enemy unit, or by controlling the whole opposing deployment row with at least one of your units there. The field is a 6×4 grid of forest cards: the symbol (★ American, ✚ German) shows who controls the card. A quadrant is a 2×2 group of cards.',
+      'You are the Americans: your squad starts in the bottom row, the enemy (AI) in the top one. Win by destroying every enemy unit, or by controlling the whole opposing deployment row with at least one of your units there. The field is a 6×4 grid of forest cards: the symbol (★ American, ✚ German) shows who controls the card. A quadrant is any 2×2 group of cards, overlapping ones included.',
     boardRulesActionsTitle: 'One action per turn',
     boardRulesActions:
       'The American starts, then players alternate. Pick a single action. Movement: in a quadrant you fully control you swap its 4 cards and hide your units. Exploration: in a contested quadrant you flip enemy cards; with no enemy units you capture it and may reorganise it at once, with enemy units the action ends. Search target: pick an enemy card within 2 cards (diagonals included) of one of yours; if a unit is there you reveal it and may fire.',
@@ -343,7 +343,7 @@ export const STRINGS: Record<Language, Record<string, string>> = {
       'Card values are balanced for this variant (the rulebook does not print them), the game uses the Skirmish 6×4 scenario against the AI and a round-limit draw after 60 rounds. Not included: terrain and high ground, line of sight, flank and rear attacks, ambushes.',
     boardRulesTipsTitle: 'Using the interface',
     boardRulesTips:
-      'Press an action, then click a highlighted card. In movement click two cards of the quadrant to swap them (or use Rotate) and confirm. In exploration, after capturing, you may reorganise the quadrant or skip. When firing, pick the highlighted tank and press Fire.',
+      'Press an action, then click a highlighted card. To pick a quadrant click its top-left corner (quadrants may overlap). In movement click two cards of the quadrant to swap them (or use Rotate) and confirm. In exploration, after capturing, you may reorganise the quadrant or skip. When firing, pick the highlighted tank and press Fire.',
   },
 };
 

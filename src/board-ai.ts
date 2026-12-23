@@ -99,6 +99,26 @@ function chooseMove(state: BoardState, army: Army, quadrants: readonly number[])
   return best;
 }
 
+/** A quadrant where one of our units can get closer to the enemy row. */
+function chooseAdvance(state: BoardState, army: Army, quadrants: readonly number[]): number | null {
+  const enemyRow = deploymentRow(state, otherArmy(army));
+  let best: number | null = null;
+  let bestGain = 0;
+  for (const quadrant of quadrants) {
+    const cells = quadrantCells(state, quadrant).map(index => cellAt(state, index));
+    const closest = Math.min(...cells.map(cell => Math.abs(cell.row - enemyRow)));
+    for (const cell of cells) {
+      if (cell.unit?.army !== army || cell.unit.blocked) continue;
+      const gain = Math.abs(cell.row - enemyRow) - closest;
+      if (gain > bestGain) {
+        bestGain = gain;
+        best = quadrant;
+      }
+    }
+  }
+  return best;
+}
+
 function unitScore(unit: BoardUnit | null): number {
   return unit ? UNIT_SPECS[unit.spec].points : 0;
 }
@@ -159,16 +179,15 @@ export function runAiTurn(state: BoardState): void {
     return;
   }
 
-  // 2. Explore a mixed quadrant.
-  if (actions.exploreQuadrants.length > 0) {
-    const quadrant = chooseExplore(state, army, actions.exploreQuadrants);
-    exploreQuadrant(state, quadrant);
-    const pending = pendingNow();
-    if (pending && pending.kind === 'move') applyMove(state, advanceAssignment(state, quadrant, army));
+  // 2. March a unit towards the enemy row inside a controlled quadrant.
+  const advance = chooseAdvance(state, army, actions.moveQuadrants);
+  if (advance !== null) {
+    startMove(state, advance);
+    applyMove(state, advanceAssignment(state, advance, army));
     return;
   }
 
-  // 3. Search a hidden card (the deployment row is the most suspicious place).
+  // 3. Search a hidden card in range: searching can reveal and fire in one turn.
   const hiddenTargets = actions.searchTargets.filter(index => !cellAt(state, index).unit?.revealed && !cellAt(state, index).searched);
   if (hiddenTargets.length > 0) {
     const target = chooseSearch(state, army, hiddenTargets);
@@ -182,7 +201,16 @@ export function runAiTurn(state: BoardState): void {
     return;
   }
 
-  // 4. Reorganise a controlled quadrant to advance.
+  // 4. Explore a mixed quadrant.
+  if (actions.exploreQuadrants.length > 0) {
+    const quadrant = chooseExplore(state, army, actions.exploreQuadrants);
+    exploreQuadrant(state, quadrant);
+    const pending = pendingNow();
+    if (pending && pending.kind === 'move') applyMove(state, advanceAssignment(state, quadrant, army));
+    return;
+  }
+
+  // 5. Reorganise a controlled quadrant to advance.
   if (actions.moveQuadrants.length > 0) {
     const quadrant = chooseMove(state, army, actions.moveQuadrants);
     if (quadrant !== null) {
