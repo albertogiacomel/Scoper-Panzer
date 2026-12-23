@@ -19,6 +19,7 @@ import {
   fireAt,
   firingHand,
   hitChance,
+  isPassable,
   passTurn,
   placeTerrain,
   quadrantAt,
@@ -320,6 +321,15 @@ export class BoardController {
         terrainLabel.className = 'sp-bcell-terrain';
         terrainLabel.textContent = this.t(terrainLabelKey(cell.terrain));
         button.append(emblem, terrainLabel);
+        if (unit && visible) {
+          const name = document.createElement('span');
+          name.className = 'sp-bcell-name';
+          name.textContent = UNIT_SPECS[unit.spec].name;
+          const stats = document.createElement('span');
+          stats.className = 'sp-bcell-stats';
+          stats.textContent = `▲${UNIT_SPECS[unit.spec].armor} ✦${UNIT_SPECS[unit.spec].firepower}`;
+          button.append(name, stats);
+        }
       } else if (unit && visible) {
         button.classList.add('sp-bcell--unit');
         button.classList.add(`sp-bcell--${unit.army}`);
@@ -447,7 +457,7 @@ export class BoardController {
         const cell = cellAt(state, cellIndex);
         const source = this.moveAssignment[slot];
         const unit = source === undefined ? cell.unit : cellAt(state, source).unit;
-        const fixed = cell.terrain !== null || Boolean(unit?.blocked) || Boolean(source !== undefined && cellAt(state, source).terrain);
+        const fixed = !isPassable(cell) || Boolean(unit?.blocked) || Boolean(source !== undefined && !isPassable(cellAt(state, source)));
         const label = cell.terrain
           ? this.t(terrainLabelKey(cell.terrain))
           : unit
@@ -916,10 +926,10 @@ export class BoardController {
     const fixed = (position: number): boolean => {
       const cellIndex = indices[position];
       if (cellIndex === undefined) return true;
-      if (cellAt(state, cellIndex).terrain || cellAt(state, cellIndex).unit?.blocked) return true;
+      if (!isPassable(cellAt(state, cellIndex)) || cellAt(state, cellIndex).unit?.blocked) return true;
       const source = this.moveAssignment[position];
       if (source === undefined) return true;
-      return Boolean(cellAt(state, source).terrain || cellAt(state, source).unit?.blocked);
+      return Boolean(!isPassable(cellAt(state, source)) || cellAt(state, source).unit?.blocked);
     };
     if (!fixed(firstSlot) && !fixed(slot)) {
       const sourceA = this.moveAssignment[firstSlot] ?? index;
@@ -946,7 +956,7 @@ export class BoardController {
     const state = this.state;
     if (!state) return;
     const indices = quadrantCells(state, quadrant);
-    if (indices.some(index => cellAt(state, index).terrain || cellAt(state, index).unit?.blocked)) return;
+    if (indices.some(index => !isPassable(cellAt(state, index)) || cellAt(state, index).unit?.blocked)) return;
     this.moveAssignment = this.moveAssignment.map(
       (_, slot) => this.moveAssignment[(slot + 1) % 4] ?? indices[slot] ?? 0,
     );

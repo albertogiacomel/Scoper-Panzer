@@ -180,7 +180,7 @@ export const STRINGS: Record<Language, Record<string, string>> = {
       'Correzione del tiro: attaccando lo stesso bersaglio in turni consecutivi togli 1 "mancato gittata" (fino a 2). Carri pesanti: non si muovono il turno dopo aver sparato. StuG III: profilo basso, +1 "mancato gittata" se colpito da gittata 2.',
     boardRulesTerrainTitle: 'Carte terreno',
     boardRulesTerrain:
-      'Prato: pianura, calpestabile. Collina: altura, calpestabile. Lago: pianura, non calpestabile. Montagna: altura, non calpestabile. Ogni armata pesca 2 carte dal mazzo del terreno e le schiera fuori dalle righe di schieramento. Le alture bloccano la linea di vista: sparando dall\'alto si ha 1 sola carta miss gittata, attaccando un\'unità in altura se ne aggiungono 2. Le carte terreno non si muovono mai.',
+      'Prato: pianura, calpestabile. Collina: altura, calpestabile. Lago: pianura, non calpestabile. Montagna: altura, non calpestabile. Ogni armata pesca 2 carte dal mazzo del terreno e le schiera fuori dalle righe di schieramento. Le unità possono entrare con il movimento nelle carte calpestabili: restano rivelate finché sono lì e prendono il controllo dell\'area. Le alture bloccano la linea di vista: sparando dall\'alto si ha 1 sola carta miss gittata, attaccando un\'unità in altura se ne aggiungono 2.',
     boardRulesAdaptedTitle: 'Adattamenti digitali',
     boardRulesAdapted:
       "I valori delle carte sono bilanciati per questa variante (il regolamento non stampa i valori), si gioca lo scenario Skirmish 6×4 contro l'AI e al 60° round senza vittoria la partita è patta. Il terreno mantiene il controllo dell'area sottostante e non applica le regole di entrata/uscita delle unità dalle carte terreno. Non incluse: fianco e retro, imboscate, torretta aperta.",
@@ -365,7 +365,7 @@ export const STRINGS: Record<Language, Record<string, string>> = {
       'Firing correction: attacking the same target on consecutive turns removes 1 "miss range" (up to 2). Heavy tanks: they cannot move the turn after firing. StuG III: low profile, +1 "miss range" when hit from range 2.',
     boardRulesTerrainTitle: 'Terrain cards',
     boardRulesTerrain:
-      'Meadow: flat, passable. Hill: high ground, passable. Lake: flat, impassable. Mountain: high ground, impassable. Each army draws 2 cards from the terrain deck and deploys them outside the deployment rows. High ground blocks line of sight: firing from above uses a single miss range card, attacking a unit on high ground adds 2. Terrain cards never move.',
+      'Meadow: flat, passable. Hill: high ground, passable. Lake: flat, impassable. Mountain: high ground, impassable. Each army draws 2 cards from the terrain deck and deploys them outside the deployment rows. Units may enter passable terrain with a movement action: they stay revealed while there and take control of the area. High ground blocks line of sight: firing from above uses a single miss range card, attacking a unit on high ground adds 2.',
     boardRulesAdaptedTitle: 'Digital adaptations',
     boardRulesAdapted:
       'Card values are balanced for this variant (the rulebook does not print them), the game uses the Skirmish 6×4 scenario against the AI and a round-limit draw after 60 rounds. Terrain keeps the area control underneath and does not apply the unit enter/exit rules for terrain cards. Not included: flank and rear attacks, ambushes, open turret.',

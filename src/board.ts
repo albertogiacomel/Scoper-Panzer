@@ -445,6 +445,10 @@ export function isHighGround(cell: BoardCell): boolean {
   return cell.terrain !== null && TERRAIN_SPECS[cell.terrain].highGround;
 }
 
+export function isPassable(cell: BoardCell): boolean {
+  return cell.terrain === null || TERRAIN_SPECS[cell.terrain].passable;
+}
+
 /**
  * Straight-line line of sight between two cards: high ground in between blocks it.
  * Range is at most 2 here; the midpoint is sampled and both cells it may cross are
@@ -574,8 +578,8 @@ export function applyMove(state: BoardState, assignment: readonly number[]): voi
     const unit = cellAt(state, cellIndex).unit;
     const source = assignment[slot];
     if (source === undefined) throw new Error('Movimento: assegnazione incompleta');
-    if (cellAt(state, cellIndex).terrain && source !== cellIndex) throw new Error('Le carte terreno non si muovono');
-    if (cellAt(state, source).terrain && source !== cellIndex) throw new Error('Le carte terreno non si muovono');
+    if (!isPassable(cellAt(state, cellIndex)) && source !== cellIndex) throw new Error('Il terreno non è calpestabile');
+    if (!isPassable(cellAt(state, source)) && source !== cellIndex) throw new Error('Il terreno non è calpestabile');
     if (unit?.blocked && source !== cellIndex) throw new Error('Un carro pesante bloccato non può muoversi');
     const sourceUnit = cellAt(state, source).unit;
     if (sourceUnit?.blocked && source !== cellIndex) throw new Error('Un carro pesante bloccato non può essere spostato');
@@ -589,7 +593,14 @@ export function applyMove(state: BoardState, assignment: readonly number[]): voi
     const unit = next[slot] ?? null;
     cell.unit = unit;
     cell.searched = false;
-    if (!unit || unit.blocked || unit.army !== army) return;
+    if (!unit || unit.army !== army) return;
+    if (cell.terrain !== null) {
+      // A unit on a terrain card cannot hide and takes control of the area.
+      unit.revealed = true;
+      cell.owner = army;
+      return;
+    }
+    if (unit.blocked) return;
     unit.revealed = false;
     unit.lastTargetCell = null;
     unit.lastTargetUid = null;

@@ -376,15 +376,45 @@ test('high ground changes the firing hand', () => {
   assert.equal(firingHand(state, usCell, deCell).missRange, 4, '2 for range + 2 for the target on high ground');
 });
 
-test('terrain cards never move inside a quadrant', () => {
+test('impassable terrain cannot be entered or moved', () => {
   const state = setup();
   const quadrant = 12;
   const cells = quadrantCells(state, quadrant);
-  cellAt(state, cells[0]).terrain = 'meadow';
+  cellAt(state, cells[0]).terrain = 'lake';
   startMove(state, quadrant);
   const swapped = [cells[1], cells[0], cells[2], cells[3]];
   assert.throws(() => applyMove(state, swapped), /terreno/);
   applyMove(state, cells);
+});
+
+test('units can enter passable terrain and stay revealed there', () => {
+  const state = setup();
+  const quadrant = 12;
+  const cells = quadrantCells(state, quadrant);
+  cellAt(state, cells[0]).terrain = 'meadow';
+  const unitCell = cells.find(index => cellAt(state, index).unit);
+  assert.ok(unitCell !== undefined);
+  const unit = cellAt(state, unitCell).unit;
+  assert.ok(unit);
+  const unitSlot = cells.indexOf(unitCell);
+  startMove(state, quadrant);
+  const assignment = [...cells];
+  assignment[0] = unitCell;
+  assignment[unitSlot] = cells[0];
+  applyMove(state, assignment);
+  assert.equal(cellAt(state, cells[0]).unit, unit);
+  assert.equal(unit.revealed, true, 'a unit on terrain cannot hide');
+  assert.equal(cellAt(state, cells[0]).owner, 'us', 'the unit takes control of the area');
+
+  // On its next turn it can leave the terrain card and hide again.
+  passTurn(state);
+  startMove(state, quadrant);
+  const leave = [...cells];
+  leave[0] = cells[1];
+  leave[1] = cells[0];
+  applyMove(state, leave);
+  assert.equal(cellAt(state, cells[1]).unit, unit);
+  assert.equal(unit.revealed, false, 'back on a forest card it hides again');
 });
 
 test('the AI places its terrain cards on its own half', () => {
