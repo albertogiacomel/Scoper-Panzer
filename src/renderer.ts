@@ -192,6 +192,7 @@ export class Renderer {
   private trackStamps = new Map<string, { x: number; y: number }>();
   private lastWidth = 0;
   private lastHeight = 0;
+  private rngState = 0x9e3779b9;
   /** Letterbox layout in backing pixels: uniform scale and offsets of the 960×600 logical view. */
   private scalePx = 1;
   private offXPx = 0;
@@ -324,14 +325,21 @@ export class Renderer {
     };
   }
 
+  private nextRand(): number {
+    this.rngState = (this.rngState + 0x6d2b79f5) | 0;
+    let t = Math.imul(this.rngState ^ (this.rngState >>> 15), 1 | this.rngState);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  }
+
   private burst(x: number, y: number, color: string, count: number, speed = 150, size = 3): void {
     const reduced = this.reducedMotion();
     const total = reduced ? Math.ceil(count / 3) : count;
     if (this.particles.length > 420) this.particles.splice(0, this.particles.length - 420 + total);
     for (let i = 0; i < total; i += 1) {
-      const angle = (Math.PI * 2 * i) / total + Math.random() * 0.5;
-      const magnitude = speed * (0.35 + Math.random() * 0.75);
-      const life = 0.25 + Math.random() * 0.4;
+      const angle = (Math.PI * 2 * i) / total + this.nextRand() * 0.5;
+      const magnitude = speed * (0.35 + this.nextRand() * 0.75);
+      const life = 0.25 + this.nextRand() * 0.4;
       this.particles.push({
         x,
         y,
@@ -339,7 +347,7 @@ export class Renderer {
         vy: Math.sin(angle) * magnitude,
         life,
         maxLife: life,
-        size: size * (0.6 + Math.random() * 0.8),
+        size: size * (0.6 + this.nextRand() * 0.8),
         color,
       });
     }
