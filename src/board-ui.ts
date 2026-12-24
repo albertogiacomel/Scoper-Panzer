@@ -224,7 +224,8 @@ export class BoardController {
     const state = this.state;
     if (!state || !this.openFlag) return;
     if (this.hotseat) return;
-    if (state.phase !== 'playing' || state.turn !== ENEMY || state.pending) return;
+    if (state.phase !== 'playing' || state.turn !== ENEMY) return;
+    if (state.pending && !(state.pending.kind === 'light' && state.pending.army === ENEMY)) return;
     this.aiTimer = window.setTimeout(() => {
       this.aiTimer = undefined;
       const current = this.state;
